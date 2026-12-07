@@ -2,6 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Product } from "@/types";
 
+// ShopBase serves product images from /public/uploads/shop/products/ — the
+// /images/product/ variant 404s, so normalize any legacy URL to the live path.
+export function fixImageUrl(u: string): string {
+  return u.replace("shopbasebd.com/images/product/", "shopbasebd.com/public/uploads/shop/products/");
+}
+
 function mapDbProduct(p: any): Product {
   return {
     id: p.id,
@@ -12,7 +18,7 @@ function mapDbProduct(p: any): Product {
     stock: p.stock,
     category: p.category,
     description: p.description || "",
-    images: p.images || [],
+    images: (p.images || []).map((u: string) => fixImageUrl(u)),
     rating: p.rating ?? 4.0,
     reviewCount: p.review_count ?? 0,
     sizes: p.sizes || [],
