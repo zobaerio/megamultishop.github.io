@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { List, type RowComponentProps } from "react-window";
-import { Search, X, PackageSearch } from "lucide-react";
+import { Search, X, PackageSearch, ArrowUpDown } from "lucide-react";
 import ProductCard from "@/components/product/ProductCard";
 import { categories } from "@/data/categories";
 import { useAllProducts } from "@/hooks/useProducts";
@@ -69,6 +69,15 @@ export default function Products() {
   const [searchInput, setSearchInput] = useState(search);
   const [debouncedSearch, setDebouncedSearch] = useState(search);
   const [isTyping, setIsTyping] = useState(false);
+  type SortKey = "newest" | "price-asc" | "price-desc" | "discount" | "popular";
+  const [sort, setSort] = useState<SortKey>("newest");
+  const sortOptions: { value: SortKey; label: string }[] = [
+    { value: "newest", label: "Newest first" },
+    { value: "price-asc", label: "Price: Low to High" },
+    { value: "price-desc", label: "Price: High to Low" },
+    { value: "discount", label: "Biggest Discount" },
+    { value: "popular", label: "Most Popular" },
+  ];
 
   // Sync when URL changes externally (e.g. nav from header)
   useEffect(() => {
@@ -120,8 +129,30 @@ export default function Products() {
         : [category];
       result = result.filter((p) => slugs.includes(p.category));
     }
-    return result;
-  }, [products, debouncedSearch, category]);
+    const priceOf = (p: Product) => p.discountPrice ?? p.price;
+    const discountPct = (p: Product) =>
+      p.discountPrice ? (p.price - p.discountPrice) / p.price : 0;
+    const sorted = [...result];
+    switch (sort) {
+      case "price-asc":
+        sorted.sort((a, b) => priceOf(a) - priceOf(b));
+        break;
+      case "price-desc":
+        sorted.sort((a, b) => priceOf(b) - priceOf(a));
+        break;
+      case "discount":
+        sorted.sort((a, b) => discountPct(b) - discountPct(a));
+        break;
+      case "popular":
+        sorted.sort((a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount);
+        break;
+      default:
+        sorted.sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+    }
+    return sorted;
+  }, [products, debouncedSearch, category, sort]);
 
   // Reset paging when filters/search change (skip first run so URL `show` is honored)
   useEffect(() => {
@@ -186,8 +217,8 @@ export default function Products() {
 
   const columns = gridWidth > 0 ? getColumnsForWidth(gridWidth) : 2;
   const cellWidth = gridWidth > 0 ? (gridWidth - GAP * (columns - 1)) / columns : 0;
-  // Card aspect: square image + ~110px text/price block + 16px padding
-  const rowHeight = cellWidth > 0 ? Math.round(cellWidth + 110) + GAP : 320;
+  // Card aspect: square image + ~150px text/price block + 16px padding
+  const rowHeight = cellWidth > 0 ? Math.round(cellWidth + 150) + GAP : 360;
   const rowCount = Math.ceil(visibleProducts.length / columns);
 
   const title = search
@@ -221,10 +252,23 @@ export default function Products() {
         noindex={!!search}
       />
       <BackButton />
-      <div className="flex items-center gap-2 text-sm text-muted-foreground mb-4">
+      <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
         <Link to="/" className="hover:text-primary">Home</Link>
         <span>/</span>
         <span className="text-foreground">{title}</span>
+      </div>
+
+      {/* Page header */}
+      <div className="relative mb-5 overflow-hidden rounded-3xl bg-gradient-hero px-5 py-6 text-white shadow-elevated sm:px-7">
+        <div className="absolute inset-0 bg-dots opacity-40" aria-hidden />
+        <div className="relative">
+          <h1 className="font-display text-xl font-extrabold sm:text-2xl">{title}</h1>
+          <p className="mt-1 text-xs text-white/85 sm:text-sm">
+            {loading
+              ? "প্রোডাক্ট লোড হচ্ছে..."
+              : `${filteredProducts.length.toLocaleString("en-IN")}টি প্রোডাক্ট • সেরা দামে, ক্যাশ অন ডেলিভারি`}
+          </p>
+        </div>
       </div>
 
       {/* Mobile: compact category chips instead of a tall sidebar */}
@@ -260,7 +304,7 @@ export default function Products() {
       <div className="flex flex-col lg:flex-row gap-6">
         <aside className="hidden lg:block lg:w-56 flex-shrink-0">
 
-          <div className="bg-card rounded-lg border border-border p-4 sticky top-36">
+          <div className="rounded-2xl border border-border bg-card p-4 shadow-card sticky top-36">
             <h3 className="font-display font-bold text-foreground mb-3">Categories</h3>
             <ul className="space-y-1">
               <li>
@@ -318,11 +362,25 @@ export default function Products() {
         </aside>
 
         <div className="flex-1 min-w-0">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
-            <h1 className="text-xl sm:text-2xl font-display font-bold text-foreground">{title}</h1>
-            <span className="text-xs sm:text-sm text-muted-foreground">
-              {loading ? "Loading..." : isTyping ? "Searching..." : `${filteredProducts.length} products`}
+          <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <span className="text-xs text-muted-foreground sm:text-sm">
+              {loading ? "Loading..." : isTyping ? "Searching..." : `${filteredProducts.length} products found`}
             </span>
+            <label className="flex items-center gap-2 text-xs font-semibold text-muted-foreground sm:text-sm">
+              <ArrowUpDown className="h-4 w-4 text-primary" />
+              Sort by
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value as SortKey)}
+                className="rounded-full border-2 border-primary/25 bg-card px-3 py-2 text-xs font-semibold text-foreground focus:border-primary focus:outline-none sm:text-sm"
+              >
+                {sortOptions.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
           {/* In-page search (especially handy on mobile) */}
@@ -357,7 +415,7 @@ export default function Products() {
               ))}
             </div>
           ) : filteredProducts.length === 0 ? (
-            <div className="text-center py-16 px-4 bg-card rounded-xl border border-border">
+            <div className="rounded-3xl border border-dashed border-border bg-card px-4 py-16 text-center shadow-card">
               <PackageSearch className="w-12 h-12 mx-auto mb-3 text-muted-foreground/60" />
               <p className="text-base sm:text-lg font-medium text-foreground">No products found</p>
               <p className="text-sm text-muted-foreground mt-1">

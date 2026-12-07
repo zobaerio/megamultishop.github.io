@@ -80,11 +80,14 @@ export default function AllProductsSection() {
 
   return (
     <section className="container py-8">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <h2 className="text-xl sm:text-2xl font-display font-bold text-foreground">
-          🛍️ All Products
-        </h2>
-        <Link to="/products" className="text-sm font-semibold text-primary hover:underline">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="mb-1 text-xs font-bold uppercase tracking-wider text-primary">Browse Everything</p>
+          <h2 className="font-display text-xl font-extrabold text-foreground sm:text-2xl">
+            সব প্রোডাক্ট
+          </h2>
+        </div>
+        <Link to="/products" className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-card px-4 py-2 text-sm font-semibold shadow-card transition-all hover:border-primary hover:text-primary">
           View All Products →
         </Link>
       </div>

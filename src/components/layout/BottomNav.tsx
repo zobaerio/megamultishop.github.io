@@ -38,7 +38,7 @@ export default function BottomNav() {
                   )
                 }
               >
-                <div className="relative">
+                <div className="relative flex items-center justify-center rounded-full px-3 py-1 transition-colors">
                   <Icon className="w-5 h-5" />
                   {it.badgeKey === "cart" && totalItems > 0 && (
                     <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-secondary text-secondary-foreground text-[10px] flex items-center justify-center font-bold">

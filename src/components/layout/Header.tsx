@@ -1,6 +1,21 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ShoppingCart, Search, Menu, X, ChevronDown, Heart, Camera } from "lucide-react";
+import {
+  ShoppingCart,
+  Search,
+  Menu,
+  X,
+  ChevronDown,
+  Heart,
+  Camera,
+  ShoppingBag,
+  Phone,
+  PackageSearch,
+  LogIn,
+  LogOut,
+  LayoutDashboard,
+  User,
+} from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { categories } from "@/data/categories";
@@ -9,12 +24,20 @@ import AppDownloadButton from "@/components/layout/AppDownloadButton";
 
 export default function Header() {
   const { totalItems } = useCart();
-  const { user, isAdmin, isReseller, signOut } = useAuth();
+  const { user, isAdmin, signOut } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [catDropdown, setCatDropdown] = useState(false);
   const [imgDialogOpen, setImgDialogOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,138 +65,251 @@ export default function Header() {
     navigate("/");
   };
 
+  const searchBox = (id: string, mobile = false) => (
+    <form onSubmit={handleSearch} className={mobile ? "flex w-full" : "hidden min-w-0 flex-1 md:flex"}>
+      <div
+        className={`flex w-full items-center rounded-full border bg-muted/60 transition-all focus-within:border-primary focus-within:bg-card focus-within:shadow-hover ${
+          mobile ? "border-primary/30" : "border-border"
+        }`}
+      >
+        <Search className="ml-3.5 h-4 w-4 shrink-0 text-muted-foreground" />
+        <input
+          id={id}
+          type="text"
+          placeholder={mobile ? "প্রোডাক্ট খুঁজুন..." : "Search products, brands, categories..."}
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="min-w-0 flex-1 bg-transparent px-2 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+        />
+        <button
+          type="button"
+          onClick={() => setImgDialogOpen(true)}
+          className="shrink-0 rounded-full p-2 text-primary transition-colors hover:bg-primary/10"
+          title="ছবি দিয়ে সার্চ"
+          aria-label="ছবি দিয়ে সার্চ"
+        >
+          <Camera className="h-5 w-5" />
+        </button>
+        <button
+          type="submit"
+          className="mr-1 shrink-0 rounded-full bg-gradient-primary px-4 py-2 text-xs font-bold text-white shadow-hover transition-opacity hover:opacity-90"
+        >
+          Search
+        </button>
+      </div>
+    </form>
+  );
+
   return (
     <header className="sticky top-0 z-40">
-
+      {/* Utility strip */}
+      <div className="hidden bg-gradient-dark text-white md:block">
+        <div className="container flex items-center justify-between py-1.5 text-xs">
+          <p className="flex items-center gap-1.5 font-medium text-white/85">
+            <Phone className="h-3.5 w-3.5 text-amber-400" />
+            হটলাইন: +880 1317 832 848
+            <span className="mx-1 text-white/30">|</span>
+            সারাদেশে ক্যাশ অন ডেলিভারি
+          </p>
+          <div className="flex items-center gap-4 font-medium">
+            <Link to="/track-order" className="flex items-center gap-1 text-white/85 transition-colors hover:text-white">
+              <PackageSearch className="h-3.5 w-3.5" /> Track Order
+            </Link>
+            <Link to="/about" className="text-white/85 transition-colors hover:text-white">About Us</Link>
+            <Link to="/contact" className="text-white/85 transition-colors hover:text-white">Contact Us</Link>
+            {user ? (
+              <button onClick={handleLogout} className="flex items-center gap-1 text-white/85 transition-colors hover:text-white">
+                <LogOut className="h-3.5 w-3.5" /> Logout
+              </button>
+            ) : (
+              <Link to="/login" className="flex items-center gap-1 text-white transition-colors hover:text-amber-300">
+                <LogIn className="h-3.5 w-3.5" /> Login / Register
+              </Link>
+            )}
+          </div>
+        </div>
+      </div>
 
       {/* Main header */}
-      <div className="bg-card shadow-card">
-        <div className="container flex items-center gap-4 py-3">
-          <button className="lg:hidden p-1" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
-            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+      <div className={`border-b border-border bg-card/95 backdrop-blur transition-shadow ${scrolled ? "shadow-elevated" : "shadow-card"}`}>
+        <div className="container flex items-center gap-2 py-2.5 sm:gap-4">
+          <button
+            className="rounded-lg p-2 transition-colors hover:bg-muted lg:hidden"
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            aria-label="Menu"
+          >
+            {mobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
           </button>
 
-          <Link to="/" className="flex-shrink-0">
-            <h1 className="text-xl sm:text-2xl font-display font-extrabold text-gradient-primary">
-              Mega Multi Shop
-            </h1>
-          </Link>
-
-          <form onSubmit={handleSearch} className="flex-1 max-w-2xl hidden md:flex">
-            <div className="relative w-full flex">
-              <input
-                type="text"
-                placeholder="Search products... (type 'Admin' for admin panel)"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full px-4 py-2.5 border-2 border-r-0 border-primary/30 bg-background text-foreground focus:outline-none focus:border-primary transition-colors rounded-l-lg"
-              />
-              <button type="button" onClick={() => setImgDialogOpen(true)} className="px-3 flex items-center bg-background border-2 border-r-0 border-primary/30 hover:bg-muted" title="ছবি দিয়ে সার্চ">
-                <Camera className="w-5 h-5 text-primary" />
-              </button>
-              <button type="submit" className="px-5 bg-gradient-primary text-primary-foreground rounded-r-lg hover:opacity-90 transition-opacity">
-                <Search className="w-5 h-5" />
-              </button>
-            </div>
-          </form>
-
-          <AppDownloadButton className="hidden md:flex items-center gap-1.5 px-3 py-2 bg-gradient-primary text-primary-foreground text-sm font-bold rounded-lg hover:opacity-90 transition-opacity" />
-          {user && (
-            <>
-              <Link to="/dashboard" className="hidden md:flex items-center gap-1 text-sm font-medium text-foreground hover:text-primary" title="Dashboard">
-                Dashboard
-              </Link>
-              <Link to="/wishlist" className="relative flex items-center gap-1 ml-auto md:ml-0" title="Wishlist">
-                <Heart className="w-5 h-5 text-foreground" />
-              </Link>
-            </>
-          )}
-
-
-          <Link to="/cart" className="relative flex items-center gap-1 ml-auto md:ml-0">
-            <ShoppingCart className="w-6 h-6 text-foreground" />
-            {totalItems > 0 && (
-              <span className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-secondary text-secondary-foreground text-xs flex items-center justify-center font-bold animate-pulse-glow">
-                {totalItems}
+          <Link to="/" className="flex shrink-0 items-center gap-2">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-primary text-white shadow-hover sm:h-10 sm:w-10">
+              <ShoppingBag className="h-5 w-5" />
+            </span>
+            <span className="leading-none">
+              <span className="block font-display text-lg font-extrabold tracking-tight text-gradient-primary sm:text-2xl">
+                Mega Multi Shop
               </span>
-            )}
+              <span className="hidden text-[11px] font-medium tracking-wide text-muted-foreground sm:block">
+                সবকিছু এক জায়গায়
+              </span>
+            </span>
           </Link>
+
+          {searchBox("header-search")}
+
+          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2 md:ml-0">
+            <AppDownloadButton className="hidden items-center gap-1.5 rounded-full bg-gradient-primary px-3 py-2 text-xs font-bold text-white shadow-hover transition-opacity hover:opacity-90 xl:flex" />
+            {user && (
+              <>
+                <Link
+                  to="/dashboard"
+                  className="hidden items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted md:flex"
+                  title="Dashboard"
+                >
+                  <LayoutDashboard className="h-5 w-5" />
+                  <span className="hidden lg:inline">Dashboard</span>
+                </Link>
+                <Link
+                  to="/wishlist"
+                  className="relative rounded-full p-2 transition-colors hover:bg-muted"
+                  title="Wishlist"
+                  aria-label="Wishlist"
+                >
+                  <Heart className="h-5 w-5 text-foreground" />
+                </Link>
+              </>
+            )}
+            {!user && (
+              <Link
+                to="/login"
+                className="hidden items-center gap-1.5 rounded-full border border-primary/40 px-3.5 py-2 text-sm font-bold text-primary transition-colors hover:bg-primary/10 sm:flex"
+              >
+                <User className="h-4 w-4" />
+                Login
+              </Link>
+            )}
+            <Link to="/cart" className="relative rounded-full p-2 transition-colors hover:bg-muted" aria-label="Cart">
+              <ShoppingCart className="h-6 w-6 text-foreground" />
+              {totalItems > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-secondary px-1 text-[11px] font-bold text-white shadow">
+                  {totalItems > 99 ? "99+" : totalItems}
+                </span>
+              )}
+            </Link>
+          </div>
         </div>
 
-        <form onSubmit={handleSearch} className="md:hidden px-4 pb-3">
-          <div className="relative flex">
-            <input
-              type="text"
-              placeholder="Search..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full px-3 py-2 border-2 border-r-0 border-primary/30 bg-background text-foreground focus:outline-none focus:border-primary text-sm rounded-l-lg"
-            />
-            <button type="button" onClick={() => setImgDialogOpen(true)} className="px-3 flex items-center bg-background border-2 border-r-0 border-primary/30" title="ছবি দিয়ে সার্চ">
-              <Camera className="w-4 h-4 text-primary" />
-            </button>
-            <button type="submit" className="px-4 bg-gradient-primary text-primary-foreground rounded-r-lg">
-              <Search className="w-4 h-4" />
-            </button>
-          </div>
-        </form>
+        {/* Mobile search */}
+        <div className="px-4 pb-3 md:hidden">{searchBox("header-search-mobile", true)}</div>
       </div>
 
       {/* Category nav */}
-      <nav className="bg-card border-b border-border hidden lg:block">
+      <nav className="hidden border-b border-border bg-card lg:block">
         <div className="container">
           <div className="flex items-center gap-1">
-            <Link to="/" className="px-4 py-2.5 text-sm font-medium text-primary hover:underline">
-              🏠 Home
+            <Link to="/" className="px-3 py-2.5 text-sm font-semibold text-primary transition-colors hover:underline">
+              Home
             </Link>
-            <div className="relative" onMouseEnter={() => setCatDropdown(true)} onMouseLeave={() => setCatDropdown(false)}>
-              <button className="flex items-center gap-1 px-4 py-2.5 text-sm font-medium text-foreground hover:text-primary transition-colors">
-                All Categories <ChevronDown className="w-3.5 h-3.5" />
+            <div
+              className="relative"
+              onMouseEnter={() => setCatDropdown(true)}
+              onMouseLeave={() => setCatDropdown(false)}
+            >
+              <button className="flex items-center gap-1 rounded-lg px-3 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-muted hover:text-primary">
+                All Categories <ChevronDown className={`h-3.5 w-3.5 transition-transform ${catDropdown ? "rotate-180" : ""}`} />
               </button>
               {catDropdown && (
-                <div className="absolute top-full left-0 w-56 bg-card rounded-lg shadow-elevated border border-border py-2 z-50">
+                <div className="absolute left-0 top-full z-50 w-72 overflow-hidden rounded-2xl border border-border bg-card py-2 shadow-elevated">
                   {categories.map((cat) => (
-                    <Link key={cat.id} to={`/products?category=${cat.slug}`} className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-muted transition-colors">
-                      <span>{cat.icon}</span>
-                      <span>{cat.name}</span>
+                    <Link
+                      key={cat.id}
+                      to={`/products?category=${cat.slug}`}
+                      className="flex items-center gap-3 px-4 py-2.5 text-sm transition-colors hover:bg-muted"
+                    >
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-base">
+                        {cat.icon}
+                      </span>
+                      <span className="flex-1 font-medium">{cat.name}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {cat.productCount.toLocaleString("bn-BD")}
+                      </span>
                     </Link>
                   ))}
                 </div>
               )}
             </div>
             {categories.slice(0, 6).map((cat) => (
-              <Link key={cat.id} to={`/products?category=${cat.slug}`} className="px-3 py-2.5 text-sm text-muted-foreground hover:text-primary transition-colors whitespace-nowrap">
+              <Link
+                key={cat.id}
+                to={`/products?category=${cat.slug}`}
+                className="whitespace-nowrap px-2.5 py-2.5 text-sm text-muted-foreground transition-colors hover:text-primary"
+              >
                 {cat.name}
               </Link>
             ))}
-            <Link to="/products" className="px-3 py-2.5 text-sm font-medium text-primary hover:underline">
-              View All
-            </Link>
-            <Link to="/about" className="px-3 py-2.5 text-sm text-muted-foreground hover:text-primary transition-colors whitespace-nowrap">
-              About Us
-            </Link>
-            <Link to="/contact" className="px-3 py-2.5 text-sm text-muted-foreground hover:text-primary transition-colors whitespace-nowrap">
-              Contact Us
+            <Link to="/products" className="whitespace-nowrap px-3 py-2.5 text-sm font-semibold text-primary transition-colors hover:underline">
+              View All →
             </Link>
           </div>
         </div>
       </nav>
 
+      {/* Mobile menu */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-card border-b border-border animate-slide-in-right">
+        <div className="max-h-[calc(100vh-140px)] overflow-y-auto border-b border-border bg-card shadow-elevated lg:hidden">
           <div className="py-2">
-            <Link to="/" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-primary hover:bg-muted transition-colors">
-              <span>🏠</span>
-              <span>Home</span>
+            <Link
+              to="/"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center gap-3 px-4 py-3 text-sm font-semibold text-primary transition-colors hover:bg-muted"
+            >
+              🏠 Home
             </Link>
+            <div className="mx-4 my-2 border-t border-border" />
+            <p className="px-4 pb-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              Categories
+            </p>
             {categories.map((cat) => (
-              <Link key={cat.id} to={`/products?category=${cat.slug}`} onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-muted transition-colors">
-                <span>{cat.icon}</span>
-                <span>{cat.name}</span>
+              <Link
+                key={cat.id}
+                to={`/products?category=${cat.slug}`}
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-3 px-4 py-2.5 text-sm transition-colors hover:bg-muted"
+              >
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-base">
+                  {cat.icon}
+                </span>
+                <span className="flex-1 font-medium">{cat.name}</span>
+                <span className="text-xs text-muted-foreground">
+                  {cat.productCount.toLocaleString("bn-BD")}টি
+                </span>
               </Link>
             ))}
-            <div className="px-4 pt-2">
-              <AppDownloadButton className="flex w-full items-center justify-center gap-2 px-4 py-3 bg-gradient-primary text-primary-foreground text-sm font-bold rounded-lg hover:opacity-90 transition-opacity" />
+            <div className="mx-4 my-2 border-t border-border" />
+            <div className="space-y-1 px-4 py-1">
+              <Link to="/track-order" onClick={() => setMobileMenuOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-muted">
+                📦 Track Order
+              </Link>
+              <Link to="/become-reseller" onClick={() => setMobileMenuOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-muted">
+                💰 Become a Reseller
+              </Link>
+              {user ? (
+                <>
+                  <Link to="/dashboard" onClick={() => setMobileMenuOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-muted">
+                    👤 My Dashboard
+                  </Link>
+                  <button onClick={() => { setMobileMenuOpen(false); handleLogout(); }} className="block w-full rounded-lg px-3 py-2.5 text-left text-sm font-medium text-destructive transition-colors hover:bg-muted">
+                    Logout
+                  </button>
+                </>
+              ) : (
+                <Link to="/login" onClick={() => setMobileMenuOpen(false)} className="block rounded-lg bg-gradient-primary px-3 py-2.5 text-center text-sm font-bold text-white">
+                  Login / Register
+                </Link>
+              )}
+              <div className="pt-2">
+                <AppDownloadButton className="flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-primary px-4 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90" />
+              </div>
             </div>
           </div>
         </div>

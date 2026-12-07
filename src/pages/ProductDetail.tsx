@@ -1,5 +1,5 @@
 import { useParams, Link, useNavigate } from "react-router-dom";
-import { Star, ShoppingCart, Minus, Plus, ChevronLeft, Heart, Share2, Copy, MessageCircle, Loader2, Send } from "lucide-react";
+import { Star, ShoppingCart, Minus, Plus, ChevronLeft, Heart, Share2, Copy, MessageCircle, Loader2, Send, Truck, ShieldCheck, RotateCcw, Zap } from "lucide-react";
 import { useProductBySlug, useRelatedProducts } from "@/hooks/useProducts";
 import { useWishlist } from "@/hooks/useWishlist";
 import { useCart } from "@/context/CartContext";
@@ -23,6 +23,7 @@ export default function ProductDetail() {
   const [qty, setQty] = useState(1);
   const [selectedSize, setSelectedSize] = useState<string | undefined>(undefined);
   const [showShareMenu, setShowShareMenu] = useState(false);
+  const [selectedImage, setSelectedImage] = useState(0);
   const related = useRelatedProducts(product?.category || "", product?.id || "");
   const navigate = useNavigate();
 
@@ -152,19 +153,50 @@ export default function ProductDetail() {
         <span className="text-foreground truncate max-w-[200px]">{product.name}</span>
       </div>
 
-      <div className="grid md:grid-cols-2 gap-8 mb-12">
-        <div className="relative bg-muted rounded-xl aspect-square overflow-hidden flex items-center justify-center">
-          {product.images && product.images.length > 0 && product.images[0] ? (
-            <img src={product.images[0]} alt={product.name} className="w-full h-full object-cover" />
-          ) : (
-            <span className="text-muted-foreground font-display text-lg p-8 text-center">{product.name}</span>
+      <div className="grid gap-6 md:grid-cols-2 md:gap-8">
+        <div>
+          <div className="relative aspect-square overflow-hidden rounded-3xl border border-border bg-muted shadow-card">
+            {product.images && product.images.length > 0 && product.images[selectedImage] ? (
+              <img
+                key={selectedImage}
+                src={product.images[selectedImage]}
+                alt={product.name}
+                className="h-full w-full animate-fade-in-up object-cover"
+              />
+            ) : (
+              <span className="flex h-full items-center justify-center p-8 text-center font-display text-lg text-muted-foreground">{product.name}</span>
+            )}
+            {discount > 0 && (
+              <span className="absolute left-3 top-3 rounded-full bg-gradient-primary px-3 py-1 text-xs font-extrabold text-white shadow">
+                -{discount}% OFF
+              </span>
+            )}
+            <button
+              onClick={() => wishlist.toggleWishlist(product.id)}
+              className="absolute right-3 top-3 rounded-full border border-border bg-card/90 p-2.5 shadow backdrop-blur transition-all hover:scale-110 hover:bg-card"
+              aria-label="Add to wishlist"
+            >
+              <Heart className={`h-5 w-5 ${wishlisted ? "fill-destructive text-destructive" : "text-muted-foreground"}`} />
+            </button>
+          </div>
+          {product.images && product.images.length > 1 && (
+            <div className="mt-3 flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
+              {product.images.map((src, i) => (
+                <button
+                  key={i}
+                  onClick={() => setSelectedImage(i)}
+                  className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 transition-all sm:h-20 sm:w-20 ${
+                    i === selectedImage
+                      ? "border-primary shadow-hover"
+                      : "border-border opacity-70 hover:opacity-100"
+                  }`}
+                  aria-label={`View image ${i + 1}`}
+                >
+                  <img src={src} alt="" className="h-full w-full object-cover" />
+                </button>
+              ))}
+            </div>
           )}
-          <button
-            onClick={() => wishlist.toggleWishlist(product.id)}
-            className="absolute top-3 right-3 p-2 rounded-full bg-card/80 backdrop-blur border border-border hover:bg-card transition-colors"
-          >
-            <Heart className={`w-5 h-5 ${wishlisted ? "fill-destructive text-destructive" : "text-muted-foreground"}`} />
-          </button>
         </div>
 
         <div>
@@ -242,18 +274,19 @@ export default function ProductDetail() {
             Product ID: {product.id.slice(0, 8).toUpperCase()}
           </div>
 
-          <div className="mb-4">
+          <div className="mb-4 rounded-2xl border border-primary/20 bg-gradient-soft p-4">
             {product.discountPrice ? (
-              <div className="flex items-center gap-3">
-                <span className="text-3xl font-bold text-primary">৳{product.discountPrice}</span>
-                <span className="text-lg text-muted-foreground line-through">৳{product.price}</span>
-                <span className="px-2 py-0.5 text-xs font-bold rounded bg-secondary text-secondary-foreground">
-                  -{discount}%
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="font-display text-3xl font-extrabold text-primary sm:text-4xl">৳{product.discountPrice.toLocaleString("en-IN")}</span>
+                <span className="text-lg text-muted-foreground line-through">৳{product.price.toLocaleString("en-IN")}</span>
+                <span className="rounded-full bg-gradient-primary px-2.5 py-1 text-xs font-extrabold text-white">
+                  -{discount}% OFF
                 </span>
               </div>
             ) : (
-              <span className="text-3xl font-bold text-foreground">৳{product.price}</span>
+              <span className="font-display text-3xl font-extrabold text-foreground sm:text-4xl">৳{product.price.toLocaleString("en-IN")}</span>
             )}
+            <p className="mt-1 text-xs text-muted-foreground">সেরা দাম • ক্যাশ অন ডেলিভারি উপলব্ধ</p>
           </div>
 
           <p className="text-sm text-muted-foreground mb-4">{product.description}</p>
@@ -307,7 +340,7 @@ export default function ProductDetail() {
               </div>
               <button
                 onClick={handleAdd}
-                className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg border-2 border-primary text-primary font-bold text-sm hover:bg-primary/10 transition-colors"
+                className="flex flex-1 items-center justify-center gap-2 rounded-full border-2 border-primary px-4 py-3 text-sm font-bold text-primary transition-colors hover:bg-primary/10"
               >
                 <ShoppingCart className="w-5 h-5" />
                 Add to Cart
@@ -321,26 +354,80 @@ export default function ProductDetail() {
                   addToCart(product, qty, selectedSize);
                   navigate("/checkout");
                 }}
-                className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-gradient-primary text-primary-foreground font-bold text-sm hover:opacity-90 transition-opacity"
+                className="flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-primary px-4 py-3 text-sm font-bold text-white shadow-hover transition-opacity hover:opacity-90"
               >
                 ⚡ এখনই কিনুন
               </button>
             </div>
           )}
 
-          <div className="bg-muted rounded-lg p-4 space-y-2 text-sm">
-            <p className="font-medium text-foreground">🚚 Delivery Info</p>
-            <p>Dhaka: ৳100 | Outside Dhaka: ৳150</p>
-            <p>Estimated delivery: 2-5 business days</p>
+          <div className="rounded-2xl border border-border bg-card p-4 shadow-card">
+            <p className="mb-3 flex items-center gap-2 font-display font-bold text-foreground">
+              <Truck className="h-5 w-5 text-primary" /> Delivery Info
+            </p>
+            <ul className="space-y-2 text-sm text-muted-foreground">
+              <li className="flex items-center gap-2">
+                <Truck className="h-4 w-4 shrink-0 text-primary" />
+                ঢাকায় ৳১০০ • ঢাকার বাইরে ৳১৫০ — ২–৫ কর্মদিবসে ডেলিভারি
+              </li>
+              <li className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-500" />
+                ক্যাশ অন ডেলিভারি • bKash • Nagad — নিরাপদ পেমেন্ট
+              </li>
+              <li className="flex items-center gap-2">
+                <RotateCcw className="h-4 w-4 shrink-0 text-amber-500" />
+                ৭ দিনের সহজ রিটার্ন পলিসি
+              </li>
+            </ul>
           </div>
         </div>
       </div>
 
+      {/* Sticky mobile buy bar */}
+      {product.stock > 0 && (
+        <div className="fixed inset-x-0 bottom-16 z-40 border-t border-border bg-card/95 px-4 py-2.5 shadow-elevated backdrop-blur lg:hidden" style={{ paddingBottom: "calc(0.625rem + env(safe-area-inset-bottom))" }}>
+          <div className="flex items-center gap-3">
+            <div className="min-w-0">
+              <p className="truncate text-xs text-muted-foreground">{product.name}</p>
+              <p className="font-display text-lg font-extrabold leading-tight text-primary">
+                ৳{(product.discountPrice ?? product.price).toLocaleString("en-IN")}
+              </p>
+            </div>
+            <button
+              onClick={handleAdd}
+              className="flex shrink-0 items-center gap-1.5 rounded-full border-2 border-primary px-4 py-2.5 text-sm font-bold text-primary"
+            >
+              <ShoppingCart className="h-4 w-4" />
+              Add
+            </button>
+            <button
+              onClick={() => {
+                if (product.sizes && product.sizes.length > 0 && !selectedSize) {
+                  toast.error("Please select a size");
+                  return;
+                }
+                addToCart(product, qty, selectedSize);
+                navigate("/checkout");
+              }}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-gradient-primary px-4 py-2.5 text-sm font-bold text-white shadow-hover"
+            >
+              <Zap className="h-4 w-4" />
+              এখনই কিনুন
+            </button>
+          </div>
+        </div>
+      )}
+
       <ReviewsSection productId={product.id} />
 
       {related.length > 0 && (
-        <section>
-          <h2 className="text-lg font-display font-bold text-foreground mb-4">Related Products</h2>
+        <section className="pb-24 lg:pb-0">
+          <div className="mb-4 flex items-end justify-between gap-3">
+            <h2 className="font-display text-lg font-extrabold text-foreground sm:text-xl">আরও দেখুন — Related Products</h2>
+            <Link to={`/products?category=${product.category}`} className="shrink-0 text-sm font-semibold text-primary hover:underline">
+              সব দেখুন →
+            </Link>
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
             {related.map((p) => (
               <ProductCard
