@@ -1,6 +1,6 @@
 import { Helmet } from "react-helmet-async";
 
-const SITE_URL = "https://megashoping.lovable.app";
+const SITE_URL = "https://megamultishop.vercel.app";
 const SITE_NAME = "Mega Multi Shop";
 
 interface SEOProps {

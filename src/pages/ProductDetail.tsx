@@ -123,7 +123,7 @@ export default function ProductDetail() {
           brand: { "@type": "Brand", name: product.shopName || "Mega Multi Shop" },
           offers: {
             "@type": "Offer",
-            url: `https://megashoping.lovable.app/product/${product.slug}`,
+            url: `https://megamultishop.vercel.app/product/${product.slug}`,
             priceCurrency: "BDT",
             price: priceForSeo,
             availability:

@@ -4,4 +4,4 @@ Disallow: /admin
 Disallow: /checkout
 Disallow: /my-account
 
-Sitemap: https://megashoping.lovable.app/sitemap.xml
+Sitemap: https://megamultishop.vercel.app/sitemap.xml
