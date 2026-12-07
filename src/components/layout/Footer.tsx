@@ -123,6 +123,8 @@ export default function Footer() {
               <li><Link to="/track-order" className="transition-colors hover:text-amber-400">Track Order</Link></li>
               <li><Link to="/about" className="transition-colors hover:text-amber-400">About Us</Link></li>
               <li><Link to="/contact" className="transition-colors hover:text-amber-400">Contact Us</Link></li>
+              <li><Link to="/privacy-policy" className="transition-colors hover:text-amber-400">Privacy Policy</Link></li>
+              <li><Link to="/terms" className="transition-colors hover:text-amber-400">Terms & Conditions</Link></li>
               <li><Link to="/become-reseller" className="transition-colors hover:text-amber-400">Become a Reseller 💰</Link></li>
               <li><Link to="/login" className="transition-colors hover:text-amber-400">Login / Register</Link></li>
             </ul>

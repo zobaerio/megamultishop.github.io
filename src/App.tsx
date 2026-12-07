@@ -36,6 +36,8 @@ const ContactUs = lazy(() => import("./pages/ContactUs"));
 const ShopPage = lazy(() => import("./pages/ShopPage"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const SharedReport = lazy(() => import("./pages/SharedReport"));
+const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
+const TermsConditions = lazy(() => import("./pages/TermsConditions"));
 
 const queryClient = new QueryClient();
 
@@ -148,6 +150,8 @@ const App = () => (
                           <Route path="/about" element={<AboutUs />} />
                           <Route path="/contact" element={<ContactUs />} />
                           <Route path="/shop/:shopname" element={<ShopPage />} />
+                          <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+                          <Route path="/terms" element={<TermsConditions />} />
                           <Route path="*" element={<NotFound />} />
                         </Routes>
                       </main>
