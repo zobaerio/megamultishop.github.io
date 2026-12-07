@@ -27,13 +27,23 @@ export default function AllProductsSection() {
 
   const usedCategories = useMemo(() => {
     const present = new Set(products.map((p) => p.category));
-    return categories.filter((c) => present.has(c.slug));
+    return categories.filter(
+      (c) =>
+        present.has(c.slug) ||
+        (c.subcategories || []).some((s) => present.has(s.slug))
+    );
   }, [products]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     let result = products;
-    if (category) result = result.filter((p) => p.category === category);
+    if (category) {
+      const cat = categories.find((c) => c.slug === category);
+      const slugs = cat?.subcategories?.length
+        ? [category, ...cat.subcategories.map((s) => s.slug)]
+        : [category];
+      result = result.filter((p) => slugs.includes(p.category));
+    }
     if (q) {
       result = result.filter(
         (p) =>

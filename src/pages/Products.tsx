@@ -113,7 +113,12 @@ export default function Products() {
       );
     }
     if (category) {
-      result = result.filter((p) => p.category === category);
+      // A top-level category also matches products filed under its sub-categories
+      const cat = categories.find((c) => c.slug === category);
+      const slugs = cat?.subcategories?.length
+        ? [category, ...cat.subcategories.map((s) => s.slug)]
+        : [category];
+      result = result.filter((p) => slugs.includes(p.category));
     }
     return result;
   }, [products, debouncedSearch, category]);
