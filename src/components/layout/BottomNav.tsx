@@ -1,0 +1,57 @@
+import { NavLink } from "react-router-dom";
+import { Home, Search, ShoppingCart, Heart, User } from "lucide-react";
+import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
+import { cn } from "@/lib/utils";
+
+const items = [
+  { to: "/", label: "Home", icon: Home, exact: true },
+  { to: "/products", label: "Shop", icon: Search },
+  { to: "/cart", label: "Cart", icon: ShoppingCart, badgeKey: "cart" as const },
+  { to: "/wishlist", label: "Wishlist", icon: Heart, authOnly: true },
+  { to: "/dashboard", label: "Account", icon: User },
+];
+
+export default function BottomNav() {
+  const { totalItems } = useCart();
+  const { user } = useAuth();
+
+  return (
+    <nav
+      className="lg:hidden fixed bottom-0 inset-x-0 z-50 bg-card/95 backdrop-blur border-t border-border shadow-elevated"
+      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+    >
+      <ul className="grid grid-cols-5">
+        {items.map((it) => {
+          if (it.authOnly && !user) return null;
+          const Icon = it.icon;
+          const to = it.to === "/dashboard" && !user ? "/login" : it.to;
+          return (
+            <li key={it.label}>
+              <NavLink
+                to={to}
+                end={it.exact}
+                className={({ isActive }) =>
+                  cn(
+                    "flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium relative transition-colors",
+                    isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
+                  )
+                }
+              >
+                <div className="relative">
+                  <Icon className="w-5 h-5" />
+                  {it.badgeKey === "cart" && totalItems > 0 && (
+                    <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-secondary text-secondary-foreground text-[10px] flex items-center justify-center font-bold">
+                      {totalItems}
+                    </span>
+                  )}
+                </div>
+                <span>{it.label}</span>
+              </NavLink>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

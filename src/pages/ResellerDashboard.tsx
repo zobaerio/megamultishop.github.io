@@ -1,0 +1,640 @@
+import { useEffect, useState, lazy, Suspense } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/context/AuthContext";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
+import { Link2, DollarSign, ArrowDownCircle, LogOut, Copy, TrendingUp, Package, Bell, ShoppingCart, BarChart3, Share2, Loader2 } from "lucide-react";
+import BackButton from "@/components/ui/BackButton";
+
+const ResellerCharts = lazy(() => import("@/components/reseller/ResellerCharts"));
+const ResellerProducts = lazy(() => import("@/components/reseller/ResellerProducts"));
+const ShopNameEditor = lazy(() => import("@/components/reseller/ShopNameEditor"));
+const ResellerAISummary = lazy(() => import("@/components/reseller/ResellerAISummary"));
+const ExportReport = lazy(() => import("@/components/reseller/ExportReport"));
+const ImportProductDialog = lazy(() => import("@/components/import/ImportProductDialog"));
+const OrderAIInsight = lazy(() => import("@/components/reseller/OrderAIInsight"));
+
+const ChartFallback = () => (
+  <div className="bg-card rounded-lg border border-border p-5 h-[320px] flex items-center justify-center">
+    <Loader2 className="w-6 h-6 animate-spin text-primary" />
+  </div>
+);
+
+interface TopProduct {
+  product_name: string;
+  total_quantity: number;
+  total_sales: number;
+}
+
+interface Notification {
+  id: string;
+  commission_amount: number;
+  created_at: string;
+  processed: boolean;
+  order_id: string | null;
+}
+
+interface SalesDetail {
+  order_id: string;
+  order_date: string;
+  product_name: string;
+  quantity: number;
+  price: number;
+  total: number;
+}
+
+export default function ResellerDashboard() {
+  const navigate = useNavigate();
+  const { user, isReseller, loading, rolesLoaded, signOut } = useAuth();
+  const [commissions, setCommissions] = useState<any[]>([]);
+  const [credits, setCredits] = useState<any[]>([]);
+  const [withdrawals, setWithdrawals] = useState<any[]>([]);
+  const [topProducts, setTopProducts] = useState<TopProduct[]>([]);
+  const [salesDetails, setSalesDetails] = useState<SalesDetail[]>([]);
+  const [totalEarned, setTotalEarned] = useState(0);
+  const [totalOrders, setTotalOrders] = useState(0);
+  const [totalItemsSold, setTotalItemsSold] = useState(0);
+  const [totalSalesAmount, setTotalSalesAmount] = useState(0);
+  const [withdrawForm, setWithdrawForm] = useState({ amount: "", method: "bkash", details: "" });
+  const [showWithdraw, setShowWithdraw] = useState(false);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    if (!loading && rolesLoaded && (!user || !isReseller)) {
+      navigate("/");
+      toast.error("Reseller access required");
+    }
+  }, [loading, rolesLoaded, user, isReseller, navigate]);
+
+  // Fetch notifications and setup realtime subscription
+  useEffect(() => {
+    if (!user) return;
+
+    const fetchNotifications = async () => {
+      const { data } = await supabase
+        .from("commission_notifications")
+        .select("*")
+        .eq("reseller_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(20);
+      if (data) {
+        setNotifications(data);
+        setUnreadCount(data.filter(n => !n.processed).length);
+      }
+    };
+
+    fetchNotifications();
+
+    // Realtime subscription for new notifications
+    const channel = supabase
+      .channel('reseller-notifications')
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'commission_notifications',
+          filter: `reseller_id=eq.${user.id}`,
+        },
+        (payload) => {
+          const newNotif = payload.new as Notification;
+          setNotifications(prev => [newNotif, ...prev]);
+          setUnreadCount(prev => prev + 1);
+          toast.success(`🎉 New commission earned: ৳${newNotif.commission_amount}!`);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user]);
+
+  const markAllAsRead = async () => {
+    if (!user || notifications.length === 0) return;
+    await supabase
+      .from("commission_notifications")
+      .update({ processed: true })
+      .eq("reseller_id", user.id)
+      .eq("processed", false);
+    setNotifications(prev => prev.map(n => ({ ...n, processed: true })));
+    setUnreadCount(0);
+  };
+
+  useEffect(() => {
+    if (!user) return;
+    const refCode = user.id.slice(0, 8);
+    
+    (async () => {
+      const [{ data: c }, { data: w }, { data: cr }, { data: orders }] = await Promise.all([
+        supabase.from("reseller_commissions").select("*").eq("reseller_id", user.id).order("created_at", { ascending: false }),
+        supabase.from("reseller_withdrawals").select("*").eq("reseller_id", user.id).order("requested_at", { ascending: false }),
+        supabase.from("reseller_credits").select("*").eq("reseller_id", user.id).order("created_at", { ascending: false }),
+        supabase.from("orders").select("id").eq("referral_code", refCode),
+      ]);
+
+      const commissionTotal = c ? c.reduce((s: number, x: any) => s + Number(x.commission_amount), 0) : 0;
+      const creditTotal = cr ? cr.reduce((s: number, x: any) => s + Number(x.amount), 0) : 0;
+      if (c) setCommissions(c);
+      if (cr) setCredits(cr);
+      setTotalEarned(commissionTotal + creditTotal);
+      if (w) setWithdrawals(w);
+      
+      // Fetch top selling products through referrals
+      if (orders && orders.length > 0) {
+        setTotalOrders(orders.length);
+        const orderIds = orders.map(o => o.id);
+        
+        // Get order details for dates
+        const { data: orderDetails } = await supabase
+          .from("orders")
+          .select("id, created_at, total")
+          .in("id", orderIds)
+          .order("created_at", { ascending: false });
+        
+        const orderDateMap = new Map<string, string>();
+        if (orderDetails) {
+          orderDetails.forEach(o => orderDateMap.set(o.id, o.created_at));
+          setTotalSalesAmount(orderDetails.reduce((s, o) => s + Number(o.total), 0));
+        }
+        
+        const { data: items } = await supabase
+          .from("order_items")
+          .select("order_id, product_name, quantity, price")
+          .in("order_id", orderIds);
+        
+        if (items) {
+          // Total items sold
+          setTotalItemsSold(items.reduce((s, i) => s + i.quantity, 0));
+          
+          // Sales details
+          const details: SalesDetail[] = items.map(item => ({
+            order_id: item.order_id,
+            order_date: orderDateMap.get(item.order_id) || "",
+            product_name: item.product_name,
+            quantity: item.quantity,
+            price: item.price,
+            total: item.price * item.quantity,
+          }));
+          setSalesDetails(details);
+          
+          // Top products
+          const productMap = new Map<string, { quantity: number; sales: number }>();
+          items.forEach(item => {
+            const existing = productMap.get(item.product_name) || { quantity: 0, sales: 0 };
+            productMap.set(item.product_name, {
+              quantity: existing.quantity + item.quantity,
+              sales: existing.sales + (item.price * item.quantity)
+            });
+          });
+          
+          const sorted = Array.from(productMap.entries())
+            .map(([name, data]) => ({
+              product_name: name,
+              total_quantity: data.quantity,
+              total_sales: data.sales
+            }))
+            .sort((a, b) => b.total_sales - a.total_sales)
+            .slice(0, 5);
+          
+          setTopProducts(sorted);
+        }
+      }
+    })();
+  }, [user]);
+
+  if (loading || !rolesLoaded || !isReseller) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
+
+  const referralLink = `${window.location.origin}?ref=${user?.id?.slice(0, 8)}`;
+
+  const copyReferral = () => {
+    navigator.clipboard.writeText(referralLink);
+    toast.success("Referral link copied!");
+  };
+
+  const totalWithdrawnPaid = withdrawals.filter((w) => w.status === "paid").reduce((s: number, w: any) => s + Number(w.amount), 0);
+  const totalWithdrawnPending = withdrawals.filter((w) => w.status === "pending" || w.status === "approved").reduce((s: number, w: any) => s + Number(w.amount), 0);
+  const availableBalance = totalEarned - totalWithdrawnPaid - totalWithdrawnPending;
+  const totalCredits = credits.reduce((s: number, x: any) => s + Number(x.amount), 0);
+  const totalCommission = commissions.reduce((s: number, x: any) => s + Number(x.commission_amount), 0);
+
+  const handleWithdraw = async () => {
+    const amount = Number(withdrawForm.amount);
+    if (!amount || amount <= 0) { toast.error("Enter a valid amount"); return; }
+    if (amount > availableBalance) { toast.error(`Insufficient balance. Available: ৳${availableBalance}`); return; }
+    const { error } = await supabase.from("reseller_withdrawals").insert({
+      reseller_id: user!.id,
+      amount,
+      payment_method: withdrawForm.method,
+      payment_details: withdrawForm.details,
+    });
+    if (error) toast.error(error.message);
+    else {
+      toast.success("Withdrawal request submitted");
+      setShowWithdraw(false);
+      setWithdrawForm({ amount: "", method: "bkash", details: "" });
+      const { data } = await supabase.from("reseller_withdrawals").select("*").eq("reseller_id", user!.id).order("requested_at", { ascending: false });
+      if (data) setWithdrawals(data);
+    }
+  };
+
+  const totalWithdrawn = totalWithdrawnPaid;
+
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="container pt-4">
+        <BackButton />
+      </div>
+      <header className="bg-gradient-primary text-primary-foreground">
+        <div className="container flex items-center justify-between py-4">
+          <div>
+            <h1 className="text-lg font-display font-bold">Reseller Dashboard</h1>
+            <p className="text-xs opacity-70">Mega Multi Shop</p>
+          </div>
+          <div className="flex items-center gap-3">
+            {/* Notification Bell */}
+            <div className="relative">
+              <button
+                onClick={() => setShowNotifications(!showNotifications)}
+                className="relative p-2 rounded-full hover:bg-white/10 transition-colors"
+              >
+                <Bell className="w-5 h-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 w-5 h-5 bg-destructive text-destructive-foreground text-xs font-bold rounded-full flex items-center justify-center">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                )}
+              </button>
+              
+              {/* Notifications Dropdown */}
+              {showNotifications && (
+                <div className="absolute right-0 top-12 w-80 bg-card border border-border rounded-lg shadow-xl z-50">
+                  <div className="flex items-center justify-between p-3 border-b border-border">
+                    <h3 className="font-semibold text-foreground text-sm">Notifications</h3>
+                    {unreadCount > 0 && (
+                      <button onClick={markAllAsRead} className="text-xs text-primary hover:underline">
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
+                  <div className="max-h-80 overflow-y-auto">
+                    {notifications.length > 0 ? (
+                      notifications.map((n) => (
+                        <div
+                          key={n.id}
+                          className={`p-3 border-b border-border last:border-0 ${!n.processed ? "bg-primary/5" : ""}`}
+                        >
+                          <div className="flex items-start gap-2">
+                            <div className="w-8 h-8 rounded-full bg-success/10 flex items-center justify-center flex-shrink-0">
+                              <DollarSign className="w-4 h-4 text-success" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-medium text-foreground">
+                                Commission Earned: <span className="text-success">৳{n.commission_amount}</span>
+                              </p>
+                              <p className="text-xs text-muted-foreground mt-0.5">
+                                {new Date(n.created_at).toLocaleString("bn-BD")}
+                              </p>
+                            </div>
+                            {!n.processed && (
+                              <span className="w-2 h-2 rounded-full bg-primary flex-shrink-0 mt-1.5" />
+                            )}
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="p-6 text-center text-muted-foreground text-sm">
+                        <Bell className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                        No notifications yet
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+            
+            <button onClick={() => { signOut(); navigate("/"); }} className="flex items-center gap-2 text-sm opacity-80 hover:opacity-100">
+              <LogOut className="w-4 h-4" /> Logout
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="container py-6 space-y-6">
+        {/* Account / Wallet Section */}
+        <div className="bg-gradient-to-r from-primary/10 via-card to-success/10 rounded-xl border border-border p-6">
+          <h2 className="font-display font-bold text-foreground text-lg mb-4 flex items-center gap-2">
+            <DollarSign className="w-5 h-5 text-primary" /> আমার অ্যাকাউন্ট
+          </h2>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+            <div className="bg-card rounded-xl border border-border p-5 text-center">
+              <p className="text-2xl md:text-3xl font-bold text-success">৳{availableBalance.toLocaleString()}</p>
+              <p className="text-sm text-muted-foreground mt-1">বর্তমান ব্যালেন্স</p>
+              <p className="text-xs text-muted-foreground mt-2">কমিশন + এডমিন ক্রেডিট</p>
+            </div>
+            <div className="bg-card rounded-xl border border-border p-5 text-center">
+              <p className="text-2xl md:text-3xl font-bold text-primary">৳{totalCommission.toLocaleString()}</p>
+              <p className="text-sm text-muted-foreground mt-1">কমিশন আয়</p>
+            </div>
+            <div className="bg-card rounded-xl border border-border p-5 text-center">
+              <p className="text-2xl md:text-3xl font-bold text-accent">৳{totalCredits.toLocaleString()}</p>
+              <p className="text-sm text-muted-foreground mt-1">এডমিন থেকে যোগকৃত</p>
+            </div>
+            <div className="bg-card rounded-xl border border-border p-5 text-center">
+              <p className="text-2xl md:text-3xl font-bold text-foreground">৳{totalWithdrawn.toLocaleString()}</p>
+              <p className="text-sm text-muted-foreground mt-1">মোট উত্তোলিত</p>
+            </div>
+          </div>
+          <div className="bg-card/80 rounded-lg p-3 text-xs text-muted-foreground flex items-start gap-2">
+            <TrendingUp className="w-4 h-4 text-success flex-shrink-0 mt-0.5" />
+            <span>প্রতিটি অর্ডার ডেলিভারি হওয়ার পর কমিশন এবং এডমিন কর্তৃক যোগকৃত টাকা স্বয়ংক্রিয়ভাবে যোগ হবে। যেকোনো সময় বিকাশ, নগদ বা ব্যাংকে উত্তোলন করতে পারবেন।</span>
+          </div>
+        </div>
+
+        {/* Stats */}
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+          <div className="bg-card rounded-lg border border-border p-5">
+            <ShoppingCart className="w-6 h-6 text-primary mb-2" />
+            <p className="text-2xl font-bold text-foreground">{totalOrders}</p>
+            <p className="text-sm text-muted-foreground">মোট অর্ডার</p>
+          </div>
+          <div className="bg-card rounded-lg border border-border p-5">
+            <Package className="w-6 h-6 text-primary mb-2" />
+            <p className="text-2xl font-bold text-foreground">{totalItemsSold}</p>
+            <p className="text-sm text-muted-foreground">মোট পণ্য বিক্রি</p>
+          </div>
+          <div className="bg-card rounded-lg border border-border p-5">
+            <BarChart3 className="w-6 h-6 text-success mb-2" />
+            <p className="text-2xl font-bold text-foreground">৳{totalSalesAmount.toLocaleString()}</p>
+            <p className="text-sm text-muted-foreground">মোট বিক্রি</p>
+          </div>
+        </div>
+
+        {/* Referral link */}
+        <div className="bg-card rounded-lg border border-border p-5">
+          <h2 className="font-display font-bold text-foreground mb-3 flex items-center gap-2"><Link2 className="w-5 h-5" /> Your Referral Link</h2>
+          <div className="flex gap-2">
+            <input value={referralLink} readOnly className="flex-1 px-3 py-2 rounded-lg border border-input bg-muted text-foreground text-sm" />
+            <button onClick={copyReferral} className="flex items-center gap-1 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium">
+              <Copy className="w-4 h-4" /> Copy
+            </button>
+          </div>
+          <p className="text-xs text-muted-foreground mt-2">Share this link to earn 10% commission on every order!</p>
+          <div className="flex gap-2 mt-3">
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(`Mega Multi Shop এ শপিং করুন! আমার লিংক দিয়ে অর্ডার করুন: ${referralLink}`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-600 text-white text-xs font-medium hover:bg-green-700 transition-colors"
+            >
+              <Share2 className="w-3.5 h-3.5" /> WhatsApp
+            </a>
+            <a
+              href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(referralLink)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 transition-colors"
+            >
+              <Share2 className="w-3.5 h-3.5" /> Facebook
+            </a>
+          </div>
+        </div>
+
+        {/* AI Performance Summary */}
+        <Suspense fallback={<ChartFallback />}>
+          <ResellerAISummary
+            stats={{
+              totalOrders,
+              totalItemsSold,
+              totalSalesAmount,
+              totalCommission,
+              availableBalance,
+            }}
+            topProducts={topProducts}
+            recentSales={salesDetails.slice(0, 10)}
+          />
+        </Suspense>
+
+        {/* AI Chat Assistant CTA */}
+        <div className="bg-gradient-to-r from-primary/15 via-card to-success/15 rounded-xl border border-border p-5 flex flex-col md:flex-row md:items-center gap-4 justify-between">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center flex-shrink-0">
+              <Bell className="w-5 h-5 text-primary" />
+            </div>
+            <div>
+              <h3 className="font-bold text-foreground text-base">🤖 AI অ্যাসিস্ট্যান্টের সাথে চ্যাট করুন</h3>
+              <p className="text-xs text-muted-foreground mt-1">
+                আপনার অর্ডার, কমিশন, ব্যালেন্স ও পারফরম্যান্স সম্পর্কে বাংলা বা ইংরেজিতে যেকোনো প্রশ্ন করুন।
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => window.dispatchEvent(new CustomEvent("open-chatbot", { detail: { prompt: "আমার সাম্প্রতিক অর্ডার ও কমিশনের একটি বিশ্লেষণ দিন এবং পরবর্তী পদক্ষেপ সাজেস্ট করুন।" } }))}
+              className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 transition-opacity"
+            >
+              ✨ AI ইনসাইট চান
+            </button>
+            <button
+              onClick={() => window.dispatchEvent(new CustomEvent("open-chatbot"))}
+              className="px-4 py-2 rounded-lg border border-border bg-background text-foreground text-sm font-medium hover:bg-accent transition-colors"
+            >
+              💬 চ্যাট খুলুন
+            </button>
+          </div>
+        </div>
+
+        {/* Export Report */}
+        <Suspense fallback={<ChartFallback />}>
+          <ExportReport
+            stats={{ totalOrders, totalItemsSold, totalSalesAmount, totalCommission, availableBalance }}
+            topProducts={topProducts}
+            salesDetails={salesDetails}
+          />
+        </Suspense>
+
+
+        {salesDetails.length > 0 && (
+          <Suspense fallback={<ChartFallback />}>
+            <ResellerCharts salesDetails={salesDetails} commissions={commissions} />
+          </Suspense>
+        )}
+
+        {/* Shop Name */}
+        <Suspense fallback={<ChartFallback />}>
+          <ShopNameEditor userId={user!.id} />
+        </Suspense>
+
+        {/* Import from Amazon / AliExpress */}
+        <Suspense fallback={<ChartFallback />}>
+          <ImportProductDialog />
+        </Suspense>
+
+        {/* My Products */}
+        <Suspense fallback={<ChartFallback />}>
+          <ResellerProducts userId={user!.id} />
+        </Suspense>
+
+
+        {/* Top Selling Products */}
+        <div className="bg-card rounded-lg border border-border p-5">
+          <h2 className="font-display font-bold text-foreground mb-3 flex items-center gap-2">
+            <TrendingUp className="w-5 h-5 text-primary" /> Top Selling Products (Your Referrals)
+          </h2>
+          <div className="space-y-2">
+            {topProducts.map((product, index) => (
+              <div key={product.product_name} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                <div className="flex items-center gap-3">
+                  <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
+                    index === 0 ? "bg-yellow-500 text-white" : index === 1 ? "bg-gray-400 text-white" : index === 2 ? "bg-amber-600 text-white" : "bg-muted text-muted-foreground"
+                  }`}>
+                    {index + 1}
+                  </span>
+                  <div>
+                    <p className="font-medium text-foreground text-sm">{product.product_name}</p>
+                    <p className="text-xs text-muted-foreground">{product.total_quantity} units sold</p>
+                  </div>
+                </div>
+                <span className="text-sm font-semibold text-success">৳{product.total_sales.toLocaleString()}</span>
+              </div>
+            ))}
+            {topProducts.length === 0 && (
+              <div className="text-center py-6">
+                <Package className="w-10 h-10 mx-auto text-muted-foreground/50 mb-2" />
+                <p className="text-sm text-muted-foreground">No sales yet through your referrals</p>
+                <p className="text-xs text-muted-foreground mt-1">Share your referral link to start earning!</p>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Detailed Sales Breakdown */}
+        <div className="bg-card rounded-lg border border-border p-5">
+          <h2 className="font-display font-bold text-foreground mb-3 flex items-center gap-2">
+            <BarChart3 className="w-5 h-5 text-primary" /> বিক্রির বিস্তারিত তথ্য
+          </h2>
+          {salesDetails.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border">
+                    <th className="text-left py-2 px-3 text-muted-foreground font-medium">তারিখ</th>
+                    <th className="text-left py-2 px-3 text-muted-foreground font-medium">পণ্যের নাম</th>
+                    <th className="text-center py-2 px-3 text-muted-foreground font-medium">পরিমাণ</th>
+                    <th className="text-right py-2 px-3 text-muted-foreground font-medium">দাম</th>
+                    <th className="text-right py-2 px-3 text-muted-foreground font-medium">মোট</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {salesDetails.map((sale, i) => (
+                    <tr key={`${sale.order_id}-${i}`} className="border-b border-border/50 hover:bg-muted/30 align-top">
+                      <td className="py-2 px-3 text-muted-foreground text-xs">
+                        {sale.order_date ? new Date(sale.order_date).toLocaleDateString("bn-BD") : "-"}
+                      </td>
+                      <td className="py-2 px-3 text-foreground font-medium">
+                        {sale.product_name}
+                        <div className="mt-1">
+                          <Suspense fallback={null}>
+                            <OrderAIInsight
+                              orderId={sale.order_id}
+                              productName={sale.product_name}
+                              quantity={sale.quantity}
+                              price={sale.price}
+                              total={sale.total}
+                              orderDate={sale.order_date}
+                            />
+                          </Suspense>
+                        </div>
+                      </td>
+                      <td className="py-2 px-3 text-center text-foreground">{sale.quantity}</td>
+                      <td className="py-2 px-3 text-right text-muted-foreground">৳{sale.price.toLocaleString()}</td>
+                      <td className="py-2 px-3 text-right text-success font-semibold">৳{sale.total.toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="text-center py-6">
+              <BarChart3 className="w-10 h-10 mx-auto text-muted-foreground/50 mb-2" />
+              <p className="text-sm text-muted-foreground">এখনও কোনো বিক্রি হয়নি</p>
+              <p className="text-xs text-muted-foreground mt-1">রেফারেল লিংক শেয়ার করে আয় শুরু করুন!</p>
+            </div>
+          )}
+        </div>
+
+        {/* Withdraw */}
+        <div className="bg-card rounded-lg border border-border p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-display font-bold text-foreground">Withdrawals</h2>
+            <button onClick={() => setShowWithdraw(!showWithdraw)} className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium">
+              Request Withdrawal
+            </button>
+          </div>
+          {showWithdraw && (
+            <div className="mb-4 p-4 bg-muted rounded-lg space-y-3">
+              <input
+                type="number"
+                placeholder="Amount (BDT)"
+                value={withdrawForm.amount}
+                onChange={(e) => setWithdrawForm({ ...withdrawForm, amount: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-input bg-background text-sm"
+              />
+              <select
+                value={withdrawForm.method}
+                onChange={(e) => setWithdrawForm({ ...withdrawForm, method: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-input bg-background text-sm"
+              >
+                <option value="bkash">bKash</option>
+                <option value="nagad">Nagad</option>
+                <option value="bank">Bank Transfer</option>
+              </select>
+              <input
+                placeholder="Payment details (account number)"
+                value={withdrawForm.details}
+                onChange={(e) => setWithdrawForm({ ...withdrawForm, details: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-input bg-background text-sm"
+                maxLength={200}
+              />
+              <button onClick={handleWithdraw} className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium">Submit</button>
+            </div>
+          )}
+          <div className="space-y-2">
+            {withdrawals.map((w) => (
+              <div key={w.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                <div>
+                  <p className="font-medium text-foreground text-sm">৳{w.amount}</p>
+                  <p className="text-xs text-muted-foreground">{new Date(w.requested_at).toLocaleDateString()} • {w.payment_method}</p>
+                  {w.status === "paid" && w.transaction_id && <p className="text-xs font-mono text-success">TrxID: {w.transaction_id}</p>}
+                </div>
+                <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                  w.status === "paid" ? "bg-success/10 text-success" : w.status === "approved" ? "bg-info/10 text-info" : w.status === "rejected" ? "bg-destructive/10 text-destructive" : "bg-warning/10 text-warning"
+                }`}>{w.status}</span>
+              </div>
+            ))}
+            {withdrawals.length === 0 && <p className="text-sm text-muted-foreground text-center py-4">No withdrawals yet</p>}
+          </div>
+        </div>
+
+        {/* Commission history */}
+        <div className="bg-card rounded-lg border border-border p-5">
+          <h2 className="font-display font-bold text-foreground mb-3">Commission History</h2>
+          <div className="space-y-2">
+            {commissions.map((c) => (
+              <div key={c.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                <div>
+                  <p className="font-medium text-foreground text-sm">৳{c.commission_amount}</p>
+                  <p className="text-xs text-muted-foreground">{new Date(c.created_at).toLocaleDateString()}</p>
+                </div>
+                <span className="text-xs text-success font-medium">Earned</span>
+              </div>
+            ))}
+            {commissions.length === 0 && <p className="text-sm text-muted-foreground text-center py-4">No commissions yet</p>}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,21 @@
+project_id = "nxyzzelqhtjnnvwckztr"
+
+[functions.chat]
+verify_jwt = false
+
+[functions.reseller-ai-summary]
+verify_jwt = false
+
+[functions.order-ai-insight]
+verify_jwt = false
+
+[functions.create-report-share]
+verify_jwt = false
+
+[functions.get-report-share]
+verify_jwt = false
+
+[functions.import-product]
+verify_jwt = false
+
+

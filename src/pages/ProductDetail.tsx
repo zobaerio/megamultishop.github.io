@@ -1,0 +1,567 @@
+import { useParams, Link, useNavigate } from "react-router-dom";
+import { Star, ShoppingCart, Minus, Plus, ChevronLeft, Heart, Share2, Copy, MessageCircle, Loader2, Send } from "lucide-react";
+import { useProductBySlug, useRelatedProducts } from "@/hooks/useProducts";
+import { useWishlist } from "@/hooks/useWishlist";
+import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
+import ProductCard from "@/components/product/ProductCard";
+import { useState, useEffect, useCallback } from "react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import BackButton from "@/components/ui/BackButton";
+import SEO from "@/components/seo/SEO";
+
+import { ExternalLink } from "lucide-react";
+
+export default function ProductDetail() {
+  const { slug } = useParams<{ slug: string }>();
+  const { product, loading } = useProductBySlug(slug || "");
+  const { addToCart } = useCart();
+  const { user, isReseller } = useAuth();
+  const wishlist = useWishlist();
+  const [qty, setQty] = useState(1);
+  const [selectedSize, setSelectedSize] = useState<string | undefined>(undefined);
+  const [showShareMenu, setShowShareMenu] = useState(false);
+  const related = useRelatedProducts(product?.category || "", product?.id || "");
+  const navigate = useNavigate();
+
+
+  // Capture referral code from URL
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get("ref");
+    if (ref) {
+      localStorage.setItem("referralCode", ref);
+    }
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="container py-16 flex justify-center">
+        <Loader2 className="w-6 h-6 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!product) {
+    return (
+      <div className="container py-16 text-center">
+        <h1 className="text-2xl font-bold mb-4">Product not found</h1>
+        <Link to="/products" className="text-primary hover:underline">Browse products</Link>
+      </div>
+    );
+  }
+
+  const discount = product.discountPrice
+    ? Math.round(((product.price - product.discountPrice) / product.price) * 100)
+    : 0;
+
+  const handleAdd = () => {
+    if (product.sizes && product.sizes.length > 0 && !selectedSize) {
+      toast.error("Please select a size");
+      return;
+    }
+    addToCart(product, qty, selectedSize);
+    toast.success(`${product.name} added to cart!`);
+  };
+
+  const wishlisted = wishlist.isInWishlist(product.id);
+
+  const externalUrl = product.affiliateUrl || product.sourceUrl || null;
+  const isExternal = product.productType === "external" && !!externalUrl;
+  const platform = product.sourcePlatform || "Store";
+
+  // Generate affiliate link with referral code
+  const getAffiliateLink = () => {
+    const baseUrl = window.location.origin;
+    const refCode = user?.id?.slice(0, 8) || "";
+    return `${baseUrl}/product/${product.slug}?ref=${refCode}`;
+  };
+
+  const copyAffiliateLink = () => {
+    const link = getAffiliateLink();
+    navigator.clipboard.writeText(link);
+    toast.success("Affiliate link copied!");
+    setShowShareMenu(false);
+  };
+
+  const shareOnWhatsApp = () => {
+    const link = getAffiliateLink();
+    const text = `🛒 Check out this product!\n\n*${product.name}*\n💰 Price: ৳${product.discountPrice || product.price}\n\n${link}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+    setShowShareMenu(false);
+  };
+
+  const shareOnFacebook = () => {
+    const link = getAffiliateLink();
+    window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}`, "_blank");
+    setShowShareMenu(false);
+  };
+
+  const priceForSeo = product.discountPrice || product.price;
+  const seoDesc =
+    (product.description?.trim() ||
+      `${product.name} — ৳${priceForSeo}. ${product.category.replace("-", " ")} at Mega Multi Shop. Fast delivery across Bangladesh with Cash on Delivery.`).slice(0, 160);
+
+  return (
+    <div className="container py-6">
+      <SEO
+        title={product.name}
+        description={seoDesc}
+        path={`/product/${product.slug}`}
+        image={product.images?.[0]}
+        type="product"
+        jsonLd={{
+          "@context": "https://schema.org",
+          "@type": "Product",
+          name: product.name,
+          description: seoDesc,
+          image: product.images?.filter(Boolean) || [],
+          sku: product.id.slice(0, 8).toUpperCase(),
+          category: product.category,
+          brand: { "@type": "Brand", name: product.shopName || "Mega Multi Shop" },
+          offers: {
+            "@type": "Offer",
+            url: `https://megashoping.lovable.app/product/${product.slug}`,
+            priceCurrency: "BDT",
+            price: priceForSeo,
+            availability:
+              product.stock > 0
+                ? "https://schema.org/InStock"
+                : "https://schema.org/OutOfStock",
+          },
+          aggregateRating:
+            product.reviewCount > 0
+              ? {
+                  "@type": "AggregateRating",
+                  ratingValue: product.rating,
+                  reviewCount: product.reviewCount,
+                }
+              : undefined,
+        }}
+      />
+      <BackButton />
+      <div className="flex items-center gap-2 text-sm text-muted-foreground mb-4">
+        <Link to="/" className="hover:text-primary"><ChevronLeft className="w-4 h-4 inline" /> Home</Link>
+        <span>/</span>
+        <Link to={`/products?category=${product.category}`} className="hover:text-primary capitalize">
+          {product.category.replace("-", " ")}
+        </Link>
+        <span>/</span>
+        <span className="text-foreground truncate max-w-[200px]">{product.name}</span>
+      </div>
+
+      <div className="grid md:grid-cols-2 gap-8 mb-12">
+        <div className="relative bg-muted rounded-xl aspect-square overflow-hidden flex items-center justify-center">
+          {product.images && product.images.length > 0 && product.images[0] ? (
+            <img src={product.images[0]} alt={product.name} className="w-full h-full object-cover" />
+          ) : (
+            <span className="text-muted-foreground font-display text-lg p-8 text-center">{product.name}</span>
+          )}
+          <button
+            onClick={() => wishlist.toggleWishlist(product.id)}
+            className="absolute top-3 right-3 p-2 rounded-full bg-card/80 backdrop-blur border border-border hover:bg-card transition-colors"
+          >
+            <Heart className={`w-5 h-5 ${wishlisted ? "fill-destructive text-destructive" : "text-muted-foreground"}`} />
+          </button>
+        </div>
+
+        <div>
+          {product.shopName && (
+            <a
+              href={`/shop/${encodeURIComponent(product.shopName)}`}
+              className="inline-block text-sm text-primary hover:underline mb-2"
+            >
+              🏪 Sold by {product.shopName}
+            </a>
+          )}
+          <div className="flex items-start justify-between gap-2 mb-2">
+            <h1 className="text-xl sm:text-2xl font-display font-bold text-foreground">
+              {product.name}
+            </h1>
+            {/* Share/Affiliate Button */}
+            <div className="relative">
+              <button
+                onClick={() => setShowShareMenu(!showShareMenu)}
+                className="p-2 rounded-lg border border-border bg-card hover:bg-muted transition-colors"
+                title="Share product"
+              >
+                <Share2 className="w-5 h-5 text-muted-foreground" />
+              </button>
+              {showShareMenu && (
+                <div className="absolute right-0 top-full mt-1 w-56 bg-card rounded-lg shadow-elevated border border-border py-2 z-50">
+                  <div className="px-3 py-2 border-b border-border">
+                    <p className="text-xs font-semibold text-foreground">
+                      {isReseller ? "🎉 Share & Earn Commission!" : "Share this product"}
+                    </p>
+                    {isReseller && (
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Earn 10% on every order!
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    onClick={copyAffiliateLink}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-sm text-foreground hover:bg-muted transition-colors"
+                  >
+                    <Copy className="w-4 h-4" /> Copy Link
+                  </button>
+                  <button
+                    onClick={shareOnWhatsApp}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-sm text-foreground hover:bg-muted transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4" /> Share on WhatsApp
+                  </button>
+                  <button
+                    onClick={shareOnFacebook}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-sm text-foreground hover:bg-muted transition-colors"
+                  >
+                    <Share2 className="w-4 h-4" /> Share on Facebook
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 mb-3">
+            <div className="flex items-center gap-0.5">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Star
+                  key={i}
+                  className={`w-4 h-4 ${i < Math.floor(product.rating) ? "fill-accent text-accent" : "text-border"}`}
+                />
+              ))}
+            </div>
+            <span className="text-sm text-muted-foreground">
+              {product.rating} ({product.reviewCount} reviews)
+            </span>
+          </div>
+
+          <div className="mb-2 text-xs text-muted-foreground font-mono">
+            Product ID: {product.id.slice(0, 8).toUpperCase()}
+          </div>
+
+          <div className="mb-4">
+            {product.discountPrice ? (
+              <div className="flex items-center gap-3">
+                <span className="text-3xl font-bold text-primary">৳{product.discountPrice}</span>
+                <span className="text-lg text-muted-foreground line-through">৳{product.price}</span>
+                <span className="px-2 py-0.5 text-xs font-bold rounded bg-secondary text-secondary-foreground">
+                  -{discount}%
+                </span>
+              </div>
+            ) : (
+              <span className="text-3xl font-bold text-foreground">৳{product.price}</span>
+            )}
+          </div>
+
+          <p className="text-sm text-muted-foreground mb-4">{product.description}</p>
+
+          {isExternal && (
+            <div className="mb-4 flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-accent text-accent-foreground text-xs font-bold">
+                <ExternalLink className="w-3 h-3" /> External Product
+              </span>
+              <span className="text-xs text-muted-foreground">Sold on {platform}</span>
+            </div>
+          )}
+
+          <div className="mb-4">
+            <span className={`text-sm font-medium ${product.stock > 0 ? "text-success" : "text-destructive"}`}>
+              {product.stock > 0 ? `✓ In Stock (${product.stock} available)` : "✕ Out of Stock"}
+            </span>
+          </div>
+
+          {product.sizes && product.sizes.length > 0 && (
+            <div className="mb-4">
+              <p className="text-sm font-medium text-foreground mb-2">Size:</p>
+              <div className="flex flex-wrap gap-2">
+                {product.sizes.map((size) => (
+                  <button
+                    key={size}
+                    onClick={() => setSelectedSize(size)}
+                    className={`px-4 py-2 rounded-lg border text-sm font-medium transition-colors ${
+                      selectedSize === size
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-card text-foreground hover:border-primary"
+                    }`}
+                  >
+                    {size}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {product.stock > 0 && (
+            <div className="flex items-center gap-4 mb-6">
+              <div className="flex items-center border border-border rounded-lg">
+                <button onClick={() => setQty(Math.max(1, qty - 1))} className="p-2 hover:bg-muted transition-colors">
+                  <Minus className="w-4 h-4" />
+                </button>
+                <span className="px-4 py-2 font-medium text-sm">{qty}</span>
+                <button onClick={() => setQty(Math.min(product.stock, qty + 1))} className="p-2 hover:bg-muted transition-colors">
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+              <button
+                onClick={handleAdd}
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg border-2 border-primary text-primary font-bold text-sm hover:bg-primary/10 transition-colors"
+              >
+                <ShoppingCart className="w-5 h-5" />
+                Add to Cart
+              </button>
+              <button
+                onClick={() => {
+                  if (product.sizes && product.sizes.length > 0 && !selectedSize) {
+                    toast.error("Please select a size");
+                    return;
+                  }
+                  addToCart(product, qty, selectedSize);
+                  navigate("/checkout");
+                }}
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-gradient-primary text-primary-foreground font-bold text-sm hover:opacity-90 transition-opacity"
+              >
+                ⚡ এখনই কিনুন
+              </button>
+            </div>
+          )}
+
+          <div className="bg-muted rounded-lg p-4 space-y-2 text-sm">
+            <p className="font-medium text-foreground">🚚 Delivery Info</p>
+            <p>Dhaka: ৳100 | Outside Dhaka: ৳150</p>
+            <p>Estimated delivery: 2-5 business days</p>
+          </div>
+        </div>
+      </div>
+
+      <ReviewsSection productId={product.id} />
+
+      {related.length > 0 && (
+        <section>
+          <h2 className="text-lg font-display font-bold text-foreground mb-4">Related Products</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+            {related.map((p) => (
+              <ProductCard
+                key={p.id}
+                product={p}
+                isWishlisted={wishlist.isInWishlist(p.id)}
+                onToggleWishlist={() => wishlist.toggleWishlist(p.id)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+/* ── Reviews Section ── */
+const compressReviewImage = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, 800 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = img.width * s; c.height = img.height * s;
+      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      resolve(c.toDataURL("image/jpeg", 0.75));
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+
+function ReviewsSection({ productId }: { productId: string }) {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const [rating, setRating] = useState(0);
+  const [hoverRating, setHoverRating] = useState(0);
+  const [comment, setComment] = useState("");
+  const [images, setImages] = useState<string[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+
+  const { data: reviews = [], isLoading } = useQuery({
+    queryKey: ["reviews", productId],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("reviews")
+        .select("*")
+        .eq("product_id", productId)
+        .order("created_at", { ascending: false });
+      return data || [];
+    },
+    staleTime: 2 * 60 * 1000,
+  });
+
+  const avgRating = reviews.length > 0
+    ? (reviews.reduce((s, r) => s + r.rating, 0) / reviews.length).toFixed(1)
+    : "0";
+
+  const handleSubmit = async () => {
+    if (!user) { toast.error("Please login to submit a review"); return; }
+    if (rating === 0) { toast.error("Please select a rating"); return; }
+
+    setSubmitting(true);
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("full_name")
+      .eq("user_id", user.id)
+      .single();
+
+    const { error } = await supabase.from("reviews").insert({
+      product_id: productId,
+      user_id: user.id,
+      user_name: profile?.full_name || user.email?.split("@")[0] || "Customer",
+      rating,
+      comment: comment.trim() || null,
+      images,
+    } as any);
+
+    if (error) {
+      toast.error(error.message);
+    } else {
+      toast.success("Review submitted!");
+      setRating(0);
+      setComment("");
+      setImages([]);
+      queryClient.invalidateQueries({ queryKey: ["reviews", productId] });
+    }
+    setSubmitting(false);
+  };
+
+  return (
+    <section className="mb-12">
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-lg font-display font-bold text-foreground">
+          Customer Reviews ({reviews.length})
+        </h2>
+        {reviews.length > 0 && (
+          <div className="flex items-center gap-2">
+            <div className="flex">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Star key={i} className={`w-4 h-4 ${i < Math.round(Number(avgRating)) ? "fill-accent text-accent" : "text-border"}`} />
+              ))}
+            </div>
+            <span className="text-sm font-medium text-foreground">{avgRating}</span>
+          </div>
+        )}
+      </div>
+
+      {/* Submit Review Form */}
+      <div className="bg-card border border-border rounded-lg p-4 mb-4">
+        <p className="text-sm font-medium text-foreground mb-2">Rate this product</p>
+        <div className="flex items-center gap-1 mb-3">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <button
+              key={i}
+              onMouseEnter={() => setHoverRating(i + 1)}
+              onMouseLeave={() => setHoverRating(0)}
+              onClick={() => setRating(i + 1)}
+              className="p-0.5"
+            >
+              <Star
+                className={`w-6 h-6 transition-colors ${
+                  i < (hoverRating || rating)
+                    ? "fill-accent text-accent"
+                    : "text-border hover:text-accent/50"
+                }`}
+              />
+            </button>
+          ))}
+          {rating > 0 && (
+            <span className="text-sm text-muted-foreground ml-2">
+              {["", "Poor", "Fair", "Good", "Very Good", "Excellent"][rating]}
+            </span>
+          )}
+        </div>
+        <textarea
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+          placeholder="Write your review (optional)..."
+          rows={2}
+          className="w-full px-3 py-2 rounded-lg border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-3"
+        />
+        <div className="mb-3">
+          <label className="text-xs text-muted-foreground block mb-1">পণ্যের ছবি যোগ করুন (সর্বোচ্চ ৩টি, ঐচ্ছিক)</label>
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            onChange={async (e) => {
+              const files = Array.from(e.target.files || []).slice(0, 3 - images.length);
+              try {
+                const out = await Promise.all(files.map(compressReviewImage));
+                setImages((p) => [...p, ...out].slice(0, 3));
+              } catch { toast.error("ছবি পড়া যায়নি"); }
+              e.target.value = "";
+            }}
+            className="text-xs"
+          />
+          {images.length > 0 && (
+            <div className="flex gap-2 mt-2">
+              {images.map((src, k) => (
+                <button key={k} type="button" onClick={() => setImages((p) => p.filter((_, i) => i !== k))} title="সরান">
+                  <img src={src} alt="" className="w-16 h-16 object-cover rounded-md border border-border" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <button
+          onClick={handleSubmit}
+          disabled={submitting || rating === 0}
+          className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50"
+        >
+          {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+          Submit Review
+        </button>
+      </div>
+
+      {/* Reviews List */}
+      {isLoading ? (
+        <div className="space-y-2">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="bg-card p-4 rounded-lg border border-border animate-pulse">
+              <div className="h-4 bg-muted rounded w-1/4 mb-2" />
+              <div className="h-3 bg-muted rounded w-3/4" />
+            </div>
+          ))}
+        </div>
+      ) : reviews.length === 0 ? (
+        <p className="text-sm text-muted-foreground text-center py-6">No reviews yet. Be the first to review!</p>
+      ) : (
+        <div className="space-y-3">
+          {reviews.map((review) => (
+            <div key={review.id} className="bg-card p-4 rounded-lg border border-border">
+              <div className="flex items-center justify-between mb-1">
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-sm text-foreground">{review.user_name}</span>
+                  <div className="flex">
+                    {Array.from({ length: 5 }).map((_, j) => (
+                      <Star key={j} className={`w-3 h-3 ${j < review.rating ? "fill-accent text-accent" : "text-border"}`} />
+                    ))}
+                  </div>
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  {new Date(review.created_at).toLocaleDateString("bn-BD")}
+                </span>
+              </div>
+              {review.comment && <p className="text-sm text-muted-foreground">{review.comment}</p>}
+              {(review as any).images?.length > 0 && (
+                <div className="flex gap-2 mt-2 flex-wrap">
+                  {(review as any).images.map((src: string, k: number) => (
+                    <a key={k} href={src} target="_blank" rel="noreferrer">
+                      <img src={src} alt="রিভিউ ছবি" className="w-20 h-20 object-cover rounded-md border border-border" />
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,1 @@
+ALTER TABLE public.reseller_withdrawals ADD COLUMN IF NOT EXISTS transaction_id text;

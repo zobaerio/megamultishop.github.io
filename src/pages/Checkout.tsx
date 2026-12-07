@@ -1,0 +1,373 @@
+import { useState, useEffect } from "react";
+import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import BackButton from "@/components/ui/BackButton";
+import { getWhatsAppNumber, getPaymentSettings, type PaymentSettings } from "@/lib/siteSettings";
+
+type City = "dhaka" | "outside-dhaka";
+type PaymentMethod = "bkash" | "nagad" | "bank" | "cod";
+
+const PAYMENT_LABELS: Record<PaymentMethod, string> = {
+  cod: "💵 Cash on Delivery",
+  bkash: "📱 bKash (Send Money)",
+  nagad: "📱 Nagad (Send Money)",
+  bank: "🏦 Bank Transfer",
+};
+
+// Shrinks an uploaded screenshot to a small JPEG data URL (stored in the database).
+const compressImage = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 900 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = img.width * scale;
+      c.height = img.height * scale;
+      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      resolve(c.toDataURL("image/jpeg", 0.7));
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+
+export default function Checkout() {
+  const { items, subtotal, clearCart } = useCart();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [city, setCity] = useState<City>("dhaka");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
+  const [txnId, setTxnId] = useState("");
+  const [senderNumber, setSenderNumber] = useState("");
+  const [paySettings, setPaySettings] = useState<PaymentSettings | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [proof, setProof] = useState<string | null>(null);
+  const [couponInput, setCouponInput] = useState("");
+  const [coupon, setCoupon] = useState<{ code: string; amount: number } | null>(null);
+  const [couponLoading, setCouponLoading] = useState(false);
+
+  // Capture referral code from URL or localStorage
+  const [referralCode, setReferralCode] = useState("");
+
+  useEffect(() => {
+    const ref = searchParams.get("ref") || localStorage.getItem("mms_ref") || "";
+    if (ref) {
+      setReferralCode(ref);
+      localStorage.setItem("mms_ref", ref);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    getPaymentSettings().then(setPaySettings);
+  }, []);
+
+  const deliveryCharge = city === "dhaka" ? 100 : 150;
+  const discount = coupon && subtotal >= 0 ? coupon.amount : 0;
+  const total = subtotal - discount + deliveryCharge;
+
+  const applyCoupon = async () => {
+    const code = couponInput.trim();
+    if (!code) return;
+    setCouponLoading(true);
+    const { data, error } = await supabase.rpc("validate_coupon" as any, { _code: code, _subtotal: subtotal } as any);
+    setCouponLoading(false);
+    if (error) {
+      const m = error.message.match(/min_order:(\d+)/);
+      toast.error(m ? `এই কুপনের জন্য কমপক্ষে ৳${m[1]} কেনাকাটা করতে হবে` : "কুপন কোডটি সঠিক নয় বা মেয়াদ শেষ");
+      setCoupon(null);
+      return;
+    }
+    setCoupon({ code: code.toUpperCase(), amount: Number(data) });
+    toast.success(`কুপন প্রয়োগ হয়েছে — ৳${Number(data)} ছাড়!`);
+  };
+  const isPrepaid = paymentMethod !== "cod";
+
+
+  if (items.length === 0) {
+    return (
+      <div className="container py-16 text-center">
+        <h1 className="text-2xl font-display font-bold mb-4">No items to checkout</h1>
+        <Link to="/products" className="text-primary hover:underline">Browse products</Link>
+      </div>
+    );
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!fullName.trim() || !phone.trim() || !address.trim()) {
+      toast.error("Please fill in all required fields");
+      return;
+    }
+
+    if (!/^01\d{9}$/.test(phone.replace(/\s/g, ""))) {
+      toast.error("Please enter a valid Bangladesh phone number");
+      return;
+    }
+
+    if (isPrepaid) {
+      if (txnId.trim().length < 6) {
+        toast.error("সঠিক Transaction ID / TrxID দিন");
+        return;
+      }
+      if (paymentMethod !== "bank" && !/^01\d{9}$/.test(senderNumber.replace(/\s/g, ""))) {
+        toast.error("যে নম্বর থেকে টাকা পাঠিয়েছেন সেটি দিন");
+        return;
+      }
+    }
+
+    setSubmitting(true);
+
+    try {
+      const newOrderId = crypto.randomUUID();
+      const { error: orderError } = await supabase
+        .from("orders")
+        .insert({
+          id: newOrderId,
+          full_name: fullName.trim().slice(0, 100),
+          phone: phone.trim().slice(0, 11),
+          address: address.trim().slice(0, 500),
+          city,
+          payment_method: paymentMethod,
+          payment_status: "pending",
+          payment_txn_id: isPrepaid ? txnId.trim().slice(0, 60) : null,
+          payment_sender_number: isPrepaid ? senderNumber.trim().slice(0, 20) || null : null,
+          payment_amount: isPrepaid ? total : null,
+          payment_proof: isPrepaid ? proof : null,
+          subtotal,
+          discount,
+          delivery_charge: deliveryCharge,
+          total,
+          user_id: user?.id || null,
+          referral_code: referralCode || null,
+        });
+
+      if (orderError) throw orderError;
+      const { data: tid } = await supabase.rpc("order_tracking_id" as any, { _id: newOrderId });
+      const order = { id: newOrderId, tracking_id: (tid as string) || "" };
+
+
+      const orderItems = items.map((item) => ({
+        order_id: order.id,
+        product_id: item.product.id,
+        product_name: item.product.name + (item.selectedSize ? ` (${item.selectedSize})` : ''),
+        quantity: item.quantity,
+        price: (item.product.discountPrice || item.product.price) * item.quantity,
+        selected_size: item.selectedSize || null,
+      }));
+
+      const { error: itemsError } = await supabase.from("order_items").insert(orderItems);
+      if (itemsError) throw itemsError;
+
+      // Clear referral after successful order
+      localStorage.removeItem("mms_ref");
+
+      const origin = typeof window !== "undefined" ? window.location.origin : "";
+      const orderItemsText = items
+        .map((i) => {
+          const line = `• ${i.product.name}${i.selectedSize ? ` (${i.selectedSize})` : ''} x${i.quantity} = ৳${(i.product.discountPrice || i.product.price) * i.quantity}`;
+          const link = i.product.slug ? `\n  🔗 ${origin}/product/${i.product.slug}` : "";
+          return line + link;
+        })
+        .join("\n");
+
+      const message = `🛒 *New Order - Mega Multi Shop*\n\n` +
+        `🔖 *Tracking ID:* ${order.tracking_id}\n` +
+        `👤 *Name:* ${fullName}\n` +
+        `📞 *Phone:* ${phone}\n` +
+        `📍 *Address:* ${address}\n` +
+        `🏙️ *City:* ${city === "dhaka" ? "Dhaka" : "Outside Dhaka"}\n` +
+        `💳 *Payment:* ${paymentMethod.toUpperCase()}\n` +
+        (isPrepaid ? `🧾 *TrxID:* ${txnId}\n` : "") +
+        (isPrepaid && senderNumber ? `📲 *Sender:* ${senderNumber}\n` : "") +
+        (isPrepaid ? `⏳ *Payment Status:* Pending verification\n` : "") +
+        (referralCode ? `🔗 *Referral:* ${referralCode}\n` : "") +
+
+        `\n📦 *Order Items:*\n${orderItemsText}\n\n` +
+        `💰 Subtotal: ৳${subtotal}\n` +
+        (discount > 0 ? `🎟️ Coupon ${coupon?.code}: -৳${discount}\n` : "") +
+        `🚚 Delivery: ৳${deliveryCharge}\n` +
+        `✅ *Total: ৳${total}*`;
+
+      const encodedMsg = encodeURIComponent(message);
+      const waNumber = await getWhatsAppNumber();
+      const whatsappUrl = `https://wa.me/${waNumber}?text=${encodedMsg}`;
+
+      window.open(whatsappUrl, "_blank");
+      toast.success(`Order placed! Tracking ID: ${order.tracking_id}`);
+      clearCart();
+      navigate("/");
+    } catch (err: any) {
+      console.error("Order error:", err);
+      toast.error(err.message || "Failed to place order. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="container py-6 max-w-3xl">
+      <BackButton />
+      <h1 className="text-xl sm:text-2xl font-display font-bold text-foreground mb-6">Checkout</h1>
+
+      {referralCode && (
+        <div className="mb-4 px-4 py-2 rounded-lg bg-success/10 border border-success/20 text-success text-sm">
+          🔗 Referral code applied: <strong>{referralCode}</strong>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="grid md:grid-cols-2 gap-6">
+        <div className="space-y-4">
+          <h2 className="font-display font-bold text-foreground">Delivery Information</h2>
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-1">Full Name *</label>
+            <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring text-sm"
+              placeholder="Enter your full name" required maxLength={100} />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-1">Phone Number *</label>
+            <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring text-sm"
+              placeholder="01XXXXXXXXX" required maxLength={11} />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-1">Full Address *</label>
+            <textarea value={address} onChange={(e) => setAddress(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring text-sm"
+              rows={3} placeholder="Enter your full address" required maxLength={500} />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-1">City *</label>
+            <div className="flex gap-3">
+              {[
+                { value: "dhaka" as City, label: "Dhaka (৳100)" },
+                { value: "outside-dhaka" as City, label: "Outside Dhaka (৳150)" },
+              ].map((opt) => (
+                <button key={opt.value} type="button" onClick={() => setCity(opt.value)}
+                  className={`flex-1 py-2.5 px-3 rounded-lg text-sm font-medium border transition-colors ${
+                    city === opt.value ? "border-primary bg-primary text-primary-foreground" : "border-border hover:border-primary"
+                  }`}>{opt.label}</button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-1">Payment Method *</label>
+            <div className="space-y-2">
+              {(Object.keys(PAYMENT_LABELS) as PaymentMethod[]).map((value) => (
+                <button key={value} type="button" onClick={() => setPaymentMethod(value)}
+                  className={`w-full py-2.5 px-3 rounded-lg text-sm font-medium border text-left transition-colors ${
+                    paymentMethod === value ? "border-primary bg-primary text-primary-foreground" : "border-border hover:border-primary"
+                  }`}>{PAYMENT_LABELS[value]}</button>
+              ))}
+            </div>
+
+            {isPrepaid && (
+              <div className="mt-3 rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-3">
+                <div className="text-sm text-foreground">
+                  <p className="font-semibold mb-1">টাকা পাঠানোর তথ্য</p>
+                  {paymentMethod === "bkash" && (
+                    <p>bKash (Send Money): <strong>{paySettings?.bkashNumber || "…"}</strong></p>
+                  )}
+                  {paymentMethod === "nagad" && (
+                    <p>Nagad (Send Money): <strong>{paySettings?.nagadNumber || "…"}</strong></p>
+                  )}
+                  {paymentMethod === "bank" && (
+                    <pre className="whitespace-pre-wrap font-sans text-xs text-muted-foreground">{paySettings?.bankDetails || "…"}</pre>
+                  )}
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    পাঠানোর পরিমাণ: <strong className="text-foreground">৳{total}</strong> — টাকা পাঠিয়ে নিচে Transaction ID দিন। অ্যাডমিন ভেরিফাই করার পর পেমেন্ট স্ট্যাটাস "Paid" হবে।
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-foreground mb-1">
+                    {paymentMethod === "bank" ? "Bank Reference / TrxID *" : "TrxID *"}
+                  </label>
+                  <input type="text" value={txnId} onChange={(e) => setTxnId(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring text-sm"
+                    placeholder="যেমন: 9F7HJ2K1LM" required maxLength={60} />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-foreground mb-1">পেমেন্টের স্ক্রিনশট (ঐচ্ছিক)</label>
+                  <input type="file" accept="image/*"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return setProof(null);
+                      try { setProof(await compressImage(f)); } catch { toast.error("ছবি পড়া যায়নি"); }
+                    }}
+                    className="w-full text-sm text-foreground file:mr-3 file:px-3 file:py-1.5 file:rounded-lg file:border-0 file:bg-primary file:text-primary-foreground" />
+                  {proof && <img src={proof} alt="Payment proof" className="mt-2 w-24 h-24 object-cover rounded border border-border" />}
+                </div>
+                {paymentMethod !== "bank" && (
+                  <div>
+                    <label className="block text-sm font-medium text-foreground mb-1">যে নম্বর থেকে পাঠিয়েছেন *</label>
+                    <input type="tel" value={senderNumber} onChange={(e) => setSenderNumber(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring text-sm"
+                      placeholder="01XXXXXXXXX" required maxLength={11} />
+                  </div>
+                )}
+              </div>
+            )}
+
+          </div>
+        </div>
+
+        <div>
+          <div className="bg-card rounded-lg border border-border p-5 sticky top-36">
+            <h2 className="font-display font-bold text-foreground mb-4">Order Summary</h2>
+            <div className="space-y-2 max-h-60 overflow-y-auto mb-4">
+              {items.map(({ product, quantity, selectedSize }) => (
+                <div key={`${product.id}-${selectedSize || ''}`} className="flex justify-between text-sm">
+                  <span className="text-muted-foreground truncate mr-2">{product.name}{selectedSize ? ` (${selectedSize})` : ''} x{quantity}</span>
+                  <span className="font-medium whitespace-nowrap">৳{(product.discountPrice || product.price) * quantity}</span>
+                </div>
+              ))}
+            </div>
+            <div className="flex gap-2 mb-4">
+              <input type="text" value={couponInput} onChange={(e) => setCouponInput(e.target.value)}
+                placeholder="কুপন কোড" maxLength={30}
+                className="flex-1 px-3 py-2 rounded-lg border border-input bg-background text-foreground text-sm uppercase focus:outline-none focus:ring-2 focus:ring-ring" />
+              {coupon ? (
+                <button type="button" onClick={() => { setCoupon(null); setCouponInput(""); }}
+                  className="px-3 py-2 rounded-lg border border-border text-sm font-medium">বাতিল</button>
+              ) : (
+                <button type="button" onClick={applyCoupon} disabled={couponLoading}
+                  className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-bold disabled:opacity-50">
+                  {couponLoading ? "..." : "প্রয়োগ"}
+                </button>
+              )}
+            </div>
+            <div className="border-t border-border pt-3 space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Subtotal</span><span>৳{subtotal}</span>
+              </div>
+              {discount > 0 && (
+                <div className="flex justify-between text-primary font-medium">
+                  <span>Coupon ({coupon?.code})</span><span>-৳{discount}</span>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Delivery</span><span>৳{deliveryCharge}</span>
+              </div>
+              <div className="border-t border-border pt-2 flex justify-between font-bold text-lg">
+                <span>Total</span><span className="text-primary">৳{total}</span>
+              </div>
+            </div>
+            <button type="submit" disabled={submitting}
+              className="w-full mt-4 px-6 py-3 rounded-lg bg-gradient-primary text-primary-foreground font-bold text-sm hover:opacity-90 transition-opacity disabled:opacity-50">
+              {submitting ? "Placing Order..." : "Place Order via WhatsApp"}
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}

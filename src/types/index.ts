@@ -1,0 +1,70 @@
+export interface Product {
+  id: string;
+  name: string;
+  slug: string;
+  price: number;
+  discountPrice?: number;
+  stock: number;
+  category: string;
+  description: string;
+  images: string[];
+  rating: number;
+  reviewCount: number;
+  sizes: string[];
+  shopName?: string | null;
+  resellerId?: string | null;
+  createdAt: string;
+  productType?: string;
+  sourcePlatform?: string | null;
+  sourceUrl?: string | null;
+  affiliateUrl?: string | null;
+  buttonText?: string | null;
+}
+
+export interface CartItem {
+  product: Product;
+  quantity: number;
+  selectedSize?: string;
+}
+
+export interface Order {
+  id: string;
+  items: CartItem[];
+  fullName: string;
+  phone: string;
+  address: string;
+  city: "dhaka" | "outside-dhaka";
+  subtotal: number;
+  deliveryCharge: number;
+  discount: number;
+  total: number;
+  paymentMethod: "bkash" | "nagad" | "cod";
+  paymentStatus: "pending" | "paid" | "failed";
+  orderStatus: "pending" | "confirmed" | "shipped" | "delivered" | "cancelled";
+  createdAt: string;
+}
+
+export interface Review {
+  id: string;
+  productId: string;
+  userName: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+}
+
+export type Category = {
+  id: string;
+  name: string;
+  slug: string;
+  icon: string;
+  productCount: number;
+  subcategories?: Subcategory[];
+};
+
+export type Subcategory = {
+  id: string;
+  name: string;
+  slug: string;
+  productCount: number;
+};

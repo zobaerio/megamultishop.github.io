@@ -1,0 +1,169 @@
+import { Suspense } from "react";
+import { lazyWithRetry as lazy } from "@/lib/lazyWithRetry";
+import { Toaster } from "@/components/ui/toaster";
+import { Toaster as Sonner } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { CartProvider } from "@/context/CartContext";
+import { AuthProvider } from "@/context/AuthContext";
+import ProtectedRoute from "@/components/auth/ProtectedRoute";
+
+const Header = lazy(() => import("@/components/layout/Header"));
+const Footer = lazy(() => import("@/components/layout/Footer"));
+const BottomNav = lazy(() => import("@/components/layout/BottomNav"));
+import SplashScreen from "@/components/layout/SplashScreen";
+import InstallPrompt from "@/components/layout/InstallPrompt";
+const ChatBot = lazy(() => import("@/components/chat/ChatBot"));
+
+const Index = lazy(() => import("./pages/Index"));
+const Products = lazy(() => import("./pages/Products"));
+const ProductDetail = lazy(() => import("./pages/ProductDetail"));
+const Cart = lazy(() => import("./pages/Cart"));
+const Checkout = lazy(() => import("./pages/Checkout"));
+const Login = lazy(() => import("./pages/Login"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
+const ResellerDashboard = lazy(() => import("./pages/ResellerDashboard"));
+const ResellerRegister = lazy(() => import("./pages/ResellerRegister"));
+const TrackOrder = lazy(() => import("./pages/TrackOrder"));
+const MyAccount = lazy(() => import("./pages/MyAccount"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Wishlist = lazy(() => import("./pages/Wishlist"));
+const AboutUs = lazy(() => import("./pages/AboutUs"));
+const ContactUs = lazy(() => import("./pages/ContactUs"));
+const ShopPage = lazy(() => import("./pages/ShopPage"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+const SharedReport = lazy(() => import("./pages/SharedReport"));
+
+const queryClient = new QueryClient();
+
+function PageLoader({ fullScreen = false }: { fullScreen?: boolean }) {
+  return (
+    <div className={`flex items-center justify-center ${fullScreen ? "min-h-screen bg-background" : "min-h-[60vh] bg-background"}`}>
+      <div className="flex items-center gap-3 text-sm text-muted-foreground">
+        <span className="h-5 w-5 animate-spin rounded-full border-2 border-border border-t-primary" />
+        Loading...
+      </div>
+    </div>
+  );
+}
+
+const App = () => (
+  <QueryClientProvider client={queryClient}>
+    <TooltipProvider>
+      <BrowserRouter>
+        <AuthProvider>
+          <CartProvider>
+            <Toaster />
+            <Sonner />
+            <SplashScreen />
+            <InstallPrompt />
+            <Suspense fallback={null}><ChatBot /></Suspense>
+            <Routes>
+
+              <Route
+                path="/share/:token"
+                element={
+                  <Suspense fallback={<PageLoader fullScreen />}>
+                    <SharedReport />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="/admin"
+                element={
+                  <Suspense fallback={<PageLoader fullScreen />}>
+                    <ProtectedRoute require="admin">
+                      <AdminDashboard />
+                    </ProtectedRoute>
+                  </Suspense>
+                }
+              />
+              <Route
+                path="/reseller"
+                element={
+                  <Suspense fallback={<PageLoader fullScreen />}>
+                    <ProtectedRoute require="reseller">
+                      <ResellerDashboard />
+                    </ProtectedRoute>
+                  </Suspense>
+                }
+              />
+              <Route
+                path="*"
+                element={
+                  <Suspense fallback={<PageLoader fullScreen />}>
+                    <>
+                      <Header />
+                      <main className="min-h-[60vh] pb-20 lg:pb-0">
+                        <Routes>
+                          <Route path="/" element={<Index />} />
+                          <Route path="/products" element={<Products />} />
+                          <Route path="/product/:slug" element={<ProductDetail />} />
+                          <Route path="/products/:slug" element={<ProductDetail />} />
+                          <Route path="/cart" element={<Cart />} />
+                          <Route path="/checkout" element={<Checkout />} />
+                          <Route path="/login" element={<Login />} />
+                          <Route path="/register" element={<Login />} />
+                          <Route path="/forgot-password" element={<ForgotPassword />} />
+                          <Route path="/reset-password" element={<ResetPassword />} />
+                          <Route path="/become-reseller" element={<ResellerRegister />} />
+                          <Route path="/track-order" element={<TrackOrder />} />
+                          <Route
+                            path="/my-account"
+                            element={
+                              <ProtectedRoute>
+                                <MyAccount />
+                              </ProtectedRoute>
+                            }
+                          />
+                          <Route
+                            path="/account"
+                            element={
+                              <ProtectedRoute>
+                                <MyAccount />
+                              </ProtectedRoute>
+                            }
+                          />
+                          <Route
+                            path="/dashboard"
+                            element={
+                              <ProtectedRoute>
+                                <Dashboard />
+                              </ProtectedRoute>
+                            }
+                          />
+                          <Route
+                            path="/dashboard/:section"
+                            element={
+                              <ProtectedRoute>
+                                <Dashboard />
+                              </ProtectedRoute>
+                            }
+                          />
+                          <Route path="/wishlist" element={<Wishlist />} />
+
+                          <Route path="/about" element={<AboutUs />} />
+                          <Route path="/contact" element={<ContactUs />} />
+                          <Route path="/shop/:shopname" element={<ShopPage />} />
+                          <Route path="*" element={<NotFound />} />
+                        </Routes>
+                      </main>
+                      <Footer />
+                      <BottomNav />
+                    </>
+
+                  </Suspense>
+                }
+              />
+            </Routes>
+          </CartProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </TooltipProvider>
+  </QueryClientProvider>
+);
+
+export default App;

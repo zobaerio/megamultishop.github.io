@@ -1,0 +1,16 @@
+# Roadmap
+- [x] Protect customer order details (orders no longer publicly readable)
+- [ ] One-tap order from product page
+- [ ] Recent order pop-up (real orders only)
+- [ ] Abandoned cart reminder
+- [ ] Combo offer
+- [ ] Courier booking (Steadfast/Pathao) — needs API key
+- [x] WhatsApp/SMS order messages (one tap by admin)
+- [ ] Fully automatic SMS — needs SMS provider API key
+- [ ] Delivery charge by area
+- [ ] Reviews only from real buyers
+- [ ] Support/FAQ page
+- [ ] Reseller levels
+- [ ] Reseller post kit
+- [ ] Sales report charts
+- [ ] Low-stock alert
