@@ -38,6 +38,11 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 const SharedReport = lazy(() => import("./pages/SharedReport"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const TermsConditions = lazy(() => import("./pages/TermsConditions"));
+const ReturnPolicy = lazy(() => import("./pages/ReturnPolicy"));
+const ShippingPolicy = lazy(() => import("./pages/ShippingPolicy"));
+const CancellationPolicy = lazy(() => import("./pages/CancellationPolicy"));
+const FAQ = lazy(() => import("./pages/FAQ"));
+const Disclaimer = lazy(() => import("./pages/Disclaimer"));
 
 const queryClient = new QueryClient();
 
@@ -152,6 +157,11 @@ const App = () => (
                           <Route path="/shop/:shopname" element={<ShopPage />} />
                           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
                           <Route path="/terms" element={<TermsConditions />} />
+                          <Route path="/return-policy" element={<ReturnPolicy />} />
+                          <Route path="/shipping-policy" element={<ShippingPolicy />} />
+                          <Route path="/cancellation-policy" element={<CancellationPolicy />} />
+                          <Route path="/faq" element={<FAQ />} />
+                          <Route path="/disclaimer" element={<Disclaimer />} />
                           <Route path="*" element={<NotFound />} />
                         </Routes>
                       </main>

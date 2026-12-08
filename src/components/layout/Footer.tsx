@@ -125,6 +125,11 @@ export default function Footer() {
               <li><Link to="/contact" className="transition-colors hover:text-amber-400">Contact Us</Link></li>
               <li><Link to="/privacy-policy" className="transition-colors hover:text-amber-400">Privacy Policy</Link></li>
               <li><Link to="/terms" className="transition-colors hover:text-amber-400">Terms & Conditions</Link></li>
+              <li><Link to="/return-policy" className="transition-colors hover:text-amber-400">Return & Refund Policy</Link></li>
+              <li><Link to="/shipping-policy" className="transition-colors hover:text-amber-400">Shipping Policy</Link></li>
+              <li><Link to="/cancellation-policy" className="transition-colors hover:text-amber-400">Cancellation Policy</Link></li>
+              <li><Link to="/faq" className="transition-colors hover:text-amber-400">FAQ</Link></li>
+              <li><Link to="/disclaimer" className="transition-colors hover:text-amber-400">Disclaimer</Link></li>
               <li><Link to="/become-reseller" className="transition-colors hover:text-amber-400">Become a Reseller 💰</Link></li>
               <li><Link to="/login" className="transition-colors hover:text-amber-400">Login / Register</Link></li>
             </ul>
