@@ -19,6 +19,9 @@ import InventoryTab from "@/components/admin/InventoryTab";
 import ReviewsModerationTab from "@/components/admin/ReviewsModerationTab";
 import SupportTicketsTab from "@/components/admin/SupportTicketsTab";
 import ResellerApplications from "@/components/admin/ResellerApplications";
+import ResellerCentre from "@/components/admin/ResellerCentre";
+import ResellerSettings from "@/components/admin/ResellerSettings";
+import { fetchResellerMoney } from "@/lib/resellerBalances";
 import WithdrawalSettings from "@/components/admin/WithdrawalSettings";
 import ResellerPayoutStats from "@/components/admin/ResellerPayoutStats";
 import InvoiceButton from "@/components/orders/InvoiceButton";
@@ -1155,6 +1158,11 @@ type ResellerSummary = {
   total_commission: number;
   total_credits: number;
   total_paid: number;
+  /** কমিশন ব্যালেন্স — legacy available (commission + credits − non-held withdrawals) */
+  legacy_balance: number;
+  /** ওয়ালেট লেজার — P7 ledger balance */
+  ledger_balance: number;
+  /** মোট ব্যালেন্স — legacy_balance + ledger_balance, the reseller's own definition */
   balance: number;
 };
 
@@ -1164,7 +1172,7 @@ function ResellersTab() {
   const [credits, setCredits] = useState<any[]>([]);
   const [summaries, setSummaries] = useState<ResellerSummary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeSubTab, setActiveSubTab] = useState<"registrations" | "withdrawals" | "credits" | "sales">("sales");
+  const [activeSubTab, setActiveSubTab] = useState<"centre" | "registrations" | "withdrawals" | "credits" | "sales">("centre");
   const [withdrawalFilter, setWithdrawalFilter] = useState<"all" | "pending" | "approved" | "paid" | "rejected">("all");
   const [withdrawalSearch, setWithdrawalSearch] = useState("");
   const [withdrawalLimit, setWithdrawalLimit] = useState(20);
@@ -1201,11 +1209,15 @@ function ResellersTab() {
     const resellerIds = (roleRows || []).map((r: any) => r.user_id);
     if (resellerIds.length === 0) { setSummaries([]); return; }
 
-    const [{ data: profiles }, { data: comms }, { data: creds }, { data: wds }] = await Promise.all([
+    // P11 fix: money comes from lib/resellerBalances — the exact P8
+    // definition the reseller's own dashboard uses. The old inline math
+    // ignored the P7 wallet ledger entirely AND deducted held (P8)
+    // withdrawals a second time, so this table disagreed with what the
+    // reseller saw. total_paid is now legacy (non-held) paid only;
+    // held payouts are accounted inside the ledger balance.
+    const [{ data: profiles }, money] = await Promise.all([
       supabase.from("profiles").select("user_id, shop_name, full_name").in("user_id", resellerIds),
-      supabase.from("reseller_commissions").select("reseller_id, commission_amount, order_id"),
-      supabase.from("reseller_credits").select("reseller_id, amount"),
-      supabase.from("reseller_withdrawals").select("reseller_id, amount, status"),
+      fetchResellerMoney(),
     ]);
 
     // Map referral_code -> reseller_id (first 8 chars convention)
@@ -1230,36 +1242,22 @@ function ResellersTab() {
     const profileMap = new Map<string, any>();
     (profiles || []).forEach((p: any) => profileMap.set(p.user_id, p));
 
-    const commByReseller = new Map<string, number>();
-    (comms || []).forEach((c: any) => commByReseller.set(c.reseller_id, (commByReseller.get(c.reseller_id) || 0) + Number(c.commission_amount)));
-
-    const creditsByReseller = new Map<string, number>();
-    (creds || []).forEach((c: any) => creditsByReseller.set(c.reseller_id, (creditsByReseller.get(c.reseller_id) || 0) + Number(c.amount)));
-
-    const paidByReseller = new Map<string, number>();
-    const pendingByReseller = new Map<string, number>();
-    (wds || []).forEach((w: any) => {
-      if (w.status === "paid") paidByReseller.set(w.reseller_id, (paidByReseller.get(w.reseller_id) || 0) + Number(w.amount));
-      if (w.status === "pending") pendingByReseller.set(w.reseller_id, (pendingByReseller.get(w.reseller_id) || 0) + Number(w.amount));
-    });
-
     const list: ResellerSummary[] = resellerIds.map((id) => {
       const sale = salesByReseller.get(id) || { sales: 0, orders: 0 };
       const profile = profileMap.get(id);
-      const commission = commByReseller.get(id) || 0;
-      const cr = creditsByReseller.get(id) || 0;
-      const paid = paidByReseller.get(id) || 0;
-      const pending = pendingByReseller.get(id) || 0;
+      const m = money.get(id);
       return {
         reseller_id: id,
         shop_name: profile?.shop_name || null,
         full_name: profile?.full_name || null,
         total_sales: sale.sales,
         total_orders: sale.orders,
-        total_commission: commission,
-        total_credits: cr,
-        total_paid: paid,
-        balance: commission + cr - paid - pending,
+        total_commission: m?.commission || 0,
+        total_credits: m?.credits || 0,
+        total_paid: m?.paidLegacy || 0,
+        legacy_balance: m?.legacyAvailable || 0,
+        ledger_balance: m?.ledger || 0,
+        balance: m?.available || 0,
       };
     }).sort((a, b) => b.total_sales - a.total_sales);
 
@@ -1291,17 +1289,11 @@ function ResellersTab() {
     return () => { supabase.removeChannel(channel); };
   }, [fetchRegistrations, fetchWithdrawals, fetchCredits, fetchSummaries]);
 
-  const handleApprove = async (reg: any) => {
-    await supabase.from("reseller_registrations").update({ status: "approved" }).eq("id", reg.id);
-    await supabase.from("user_roles").insert({ user_id: reg.user_id, role: "reseller" as any });
-    toast.success("Approved");
-    fetchSummaries();
-  };
-
-  const handleReject = async (id: string) => {
-    await supabase.from("reseller_registrations").update({ status: "rejected" }).eq("id", id);
-    toast.success("Rejected");
-  };
+  // (P11 cleanup: the old handleApprove/handleReject helpers were dead
+  // code — registrations render <ResellerApplications/>, whose actions
+  // go through the review_reseller_application RPC. Direct status
+  // updates from here would have bypassed role grant/removal and the
+  // applicant notification, so they are gone.)
 
   const handleWithdrawalStatus = async (id: string, status: string) => {
     const w = withdrawals.find((x) => x.id === id);
@@ -1404,6 +1396,10 @@ function ResellersTab() {
   return (
     <div>
       <div className="flex gap-2 mb-4 flex-wrap">
+        <button onClick={() => setActiveSubTab("centre")}
+          className={`px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${activeSubTab === "centre" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
+          রিসেলার সেন্টার
+        </button>
         <button onClick={() => setActiveSubTab("sales")}
           className={`px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${activeSubTab === "sales" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
           Sales ({summaries.length})
@@ -1422,40 +1418,52 @@ function ResellersTab() {
         </button>
       </div>
 
+      {activeSubTab === "centre" && <ResellerCentre onChanged={fetchSummaries} />}
+
       {activeSubTab === "sales" && (
-        <div className="bg-card border border-border rounded-lg overflow-x-auto">
-          <table className="w-full text-sm min-w-[700px]">
-            <thead>
-              <tr className="border-b border-border bg-muted/50">
-                <th className="text-left p-3 font-medium text-muted-foreground">Reseller</th>
-                <th className="text-right p-3 font-medium text-muted-foreground">Orders</th>
-                <th className="text-right p-3 font-medium text-muted-foreground">Total Sales</th>
-                <th className="text-right p-3 font-medium text-muted-foreground">Commission</th>
-                <th className="text-right p-3 font-medium text-muted-foreground">Credits</th>
-                <th className="text-right p-3 font-medium text-muted-foreground">Paid</th>
-                <th className="text-right p-3 font-medium text-muted-foreground">Balance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {summaries.map((s) => (
-                <tr key={s.reseller_id} className="border-b border-border last:border-0">
-                  <td className="p-3">
-                    <p className="font-medium text-foreground">{s.shop_name || s.full_name || "—"}</p>
-                    <p className="text-xs font-mono text-muted-foreground">{s.reseller_id.slice(0, 8)}</p>
-                  </td>
-                  <td className="p-3 text-right">{s.total_orders}</td>
-                  <td className="p-3 text-right font-medium text-foreground">৳{s.total_sales.toLocaleString()}</td>
-                  <td className="p-3 text-right text-primary">৳{s.total_commission.toLocaleString()}</td>
-                  <td className="p-3 text-right text-accent">৳{s.total_credits.toLocaleString()}</td>
-                  <td className="p-3 text-right text-muted-foreground">৳{s.total_paid.toLocaleString()}</td>
-                  <td className="p-3 text-right font-bold text-success">৳{s.balance.toLocaleString()}</td>
+        <div className="space-y-2">
+          <div className="bg-card border border-border rounded-lg overflow-x-auto">
+            <table className="w-full text-sm min-w-[880px]">
+              <thead>
+                <tr className="border-b border-border bg-muted/50">
+                  <th className="text-left p-3 font-medium text-muted-foreground">Reseller</th>
+                  <th className="text-right p-3 font-medium text-muted-foreground">Orders</th>
+                  <th className="text-right p-3 font-medium text-muted-foreground">Total Sales</th>
+                  <th className="text-right p-3 font-medium text-muted-foreground">Commission</th>
+                  <th className="text-right p-3 font-medium text-muted-foreground">Credits</th>
+                  <th className="text-right p-3 font-medium text-muted-foreground">Paid</th>
+                  <th className="text-right p-3 font-medium text-muted-foreground">কমিশন ব্যালেন্স</th>
+                  <th className="text-right p-3 font-medium text-muted-foreground">ওয়ালেট লেজার</th>
+                  <th className="text-right p-3 font-medium text-muted-foreground">মোট ব্যালেন্স</th>
                 </tr>
-              ))}
-              {summaries.length === 0 && (
-                <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">No resellers yet</td></tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {summaries.map((s) => (
+                  <tr key={s.reseller_id} className="border-b border-border last:border-0">
+                    <td className="p-3">
+                      <p className="font-medium text-foreground">{s.shop_name || s.full_name || "—"}</p>
+                      <p className="text-xs font-mono text-muted-foreground">{s.reseller_id.slice(0, 8)}</p>
+                    </td>
+                    <td className="p-3 text-right">{s.total_orders}</td>
+                    <td className="p-3 text-right font-medium text-foreground">৳{s.total_sales.toLocaleString()}</td>
+                    <td className="p-3 text-right text-primary">৳{s.total_commission.toLocaleString()}</td>
+                    <td className="p-3 text-right text-accent">৳{s.total_credits.toLocaleString()}</td>
+                    <td className="p-3 text-right text-muted-foreground">৳{s.total_paid.toLocaleString()}</td>
+                    <td className="p-3 text-right text-foreground">৳{s.legacy_balance.toLocaleString()}</td>
+                    <td className="p-3 text-right text-foreground">৳{s.ledger_balance.toLocaleString()}</td>
+                    <td className="p-3 text-right font-bold text-success">৳{s.balance.toLocaleString()}</td>
+                  </tr>
+                ))}
+                {summaries.length === 0 && (
+                  <tr><td colSpan={9} className="p-8 text-center text-muted-foreground">No resellers yet</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            মোট ব্যালেন্স = কমিশন ব্যালেন্স (কমিশন + ক্রেডিট − লিগ্যাসি উত্তোলন) + ওয়ালেট লেজার — রিসেলার নিজের ড্যাশবোর্ডে ঠিক এই হিসাবই দেখেন।
+            Paid কলামে শুধু লিগ্যাসি (হোল্ড ছাড়া) পরিশোধিত উত্তোলন; হোল্ডসহ উত্তোলন লেজারের ভেতরেই হিসাব হয়।
+          </p>
         </div>
       )}
 
@@ -1511,6 +1519,7 @@ function ResellersTab() {
       {activeSubTab === "withdrawals" && (
         <div className="space-y-4">
           <WithdrawalSettings />
+          <ResellerSettings />
           <input
             type="text"
             value={withdrawalSearch}
