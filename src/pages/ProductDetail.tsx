@@ -388,7 +388,7 @@ export default function ProductDetail() {
 
       {/* Sticky mobile buy bar */}
       {product.stock > 0 && (
-        <div className="fixed inset-x-0 bottom-16 z-40 border-t border-border bg-card/95 py-2.5 pl-4 pr-[4.75rem] shadow-elevated backdrop-blur lg:hidden" style={{ paddingBottom: "calc(0.625rem + env(safe-area-inset-bottom))" }}>
+        <div className="fixed inset-x-0 bottom-16 z-40 border-t border-border bg-card/95 py-2.5 pl-4 pr-[5.75rem] shadow-elevated backdrop-blur lg:hidden" style={{ paddingBottom: "calc(0.625rem + env(safe-area-inset-bottom))" }}>
           <div className="flex items-center gap-3">
             <div className="min-w-0">
               <p className="truncate text-xs text-muted-foreground">{product.name}</p>
