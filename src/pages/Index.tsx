@@ -8,6 +8,8 @@ import { useWishlist } from "@/hooks/useWishlist";
 import ProductCard from "@/components/product/ProductCard";
 import AllProductsSection from "@/components/home/AllProductsSection";
 import FlashSaleCountdown from "@/components/home/FlashSaleCountdown";
+import DiscoverySections, { RecentlyViewedRail } from "@/components/home/DiscoverySections";
+import NewsletterSignup from "@/components/home/NewsletterSignup";
 import {
   Truck,
   ShieldCheck,
@@ -59,6 +61,8 @@ const Index = () => {
       </div>
 
       <CategoryGrid />
+
+      <RecentlyViewedRail />
 
       {/* Flash Sale Banner */}
       <div className="container py-4">
@@ -132,6 +136,8 @@ const Index = () => {
           </div>
         )}
       </section>
+
+      <DiscoverySections />
 
       {/* All Products */}
       <AllProductsSection />
@@ -213,6 +219,9 @@ const Index = () => {
           ))}
         </div>
       </section>
+
+      {/* Newsletter */}
+      <NewsletterSignup />
 
       {/* Reseller CTA */}
       <section className="container py-8 sm:py-10">

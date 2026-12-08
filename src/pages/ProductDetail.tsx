@@ -37,6 +37,19 @@ export default function ProductDetail() {
     }
   }, []);
 
+  // Record for the homepage "Recently Viewed" rail
+  useEffect(() => {
+    if (!product) return;
+    try {
+      const key = "mms_recently_viewed";
+      const prev: string[] = JSON.parse(localStorage.getItem(key) || "[]");
+      const next = [product.id, ...prev.filter((id) => id !== product.id)].slice(0, 12);
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [product?.id]);
+
   if (loading) {
     return (
       <div className="container py-16 flex justify-center">
