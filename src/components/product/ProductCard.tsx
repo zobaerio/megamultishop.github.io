@@ -1,8 +1,10 @@
 import { Link } from "react-router-dom";
 import { useState } from "react";
-import { ShoppingCart, Star, Heart, Package, ExternalLink } from "lucide-react";
+import { ShoppingCart, Star, Heart, Package, ExternalLink, Eye, ArrowLeftRight } from "lucide-react";
 import { Product } from "@/types";
 import { useCart } from "@/context/CartContext";
+import { useCompare } from "@/context/CompareContext";
+import QuickView from "@/components/product/QuickView";
 import { toast } from "sonner";
 
 
@@ -20,7 +22,10 @@ const isNew = (createdAt: string) => {
 
 export default function ProductCard({ product, isWishlisted, onToggleWishlist }: ProductCardProps) {
   const { addToCart } = useCart();
+  const { toggleCompare, isInCompare } = useCompare();
   const [imgError, setImgError] = useState(false);
+  const [quickViewOpen, setQuickViewOpen] = useState(false);
+  const inCompare = isInCompare(product.id);
   const discount = product.discountPrice
     ? Math.round(((product.price - product.discountPrice) / product.price) * 100)
     : 0;
@@ -44,7 +49,20 @@ export default function ProductCard({ product, isWishlisted, onToggleWishlist }:
     onToggleWishlist?.();
   };
 
+  const handleQuickView = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setQuickViewOpen(true);
+  };
+
+  const handleCompare = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleCompare(product);
+  };
+
   return (
+    <>
     <Link
       to={`/product/${product.slug}`}
       className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-hover"
@@ -85,6 +103,29 @@ export default function ProductCard({ product, isWishlisted, onToggleWishlist }:
             <Heart className={`h-3.5 w-3.5 ${isWishlisted ? "fill-destructive text-destructive" : "text-muted-foreground"}`} />
           </button>
         )}
+        {/* Step 10: Quick View + Compare actions */}
+        <div className="absolute right-2 top-11 flex flex-col gap-1.5">
+          <button
+            onClick={handleQuickView}
+            aria-label="Quick view"
+            title="কুইক ভিউ"
+            className="rounded-full border border-border bg-card/90 p-1.5 shadow backdrop-blur transition-all hover:scale-110 hover:bg-card"
+          >
+            <Eye className="h-3.5 w-3.5 text-muted-foreground" />
+          </button>
+          <button
+            onClick={handleCompare}
+            aria-label="Compare"
+            title="তুলনা করুন"
+            className={`rounded-full border p-1.5 shadow backdrop-blur transition-all hover:scale-110 ${
+              inCompare
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-card/90 hover:bg-card"
+            }`}
+          >
+            <ArrowLeftRight className={`h-3.5 w-3.5 ${inCompare ? "" : "text-muted-foreground"}`} />
+          </button>
+        </div>
         {isExternal && (
           <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold text-accent-foreground backdrop-blur">
             <ExternalLink className="h-2.5 w-2.5" />
@@ -159,5 +200,7 @@ export default function ProductCard({ product, isWishlisted, onToggleWishlist }:
         </div>
       </div>
     </Link>
+    <QuickView product={product} open={quickViewOpen} onOpenChange={setQuickViewOpen} />
+    </>
   );
 }

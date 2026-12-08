@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { CartProvider } from "@/context/CartContext";
+import { CompareProvider } from "@/context/CompareContext";
 import { AuthProvider } from "@/context/AuthContext";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 
@@ -21,6 +22,8 @@ const Products = lazy(() => import("./pages/Products"));
 const Brands = lazy(() => import("./pages/Brands"));
 const BrandPage = lazy(() => import("./pages/BrandPage"));
 const ProductDetail = lazy(() => import("./pages/ProductDetail"));
+const Compare = lazy(() => import("./pages/Compare"));
+const CompareTray = lazy(() => import("@/components/product/CompareTray"));
 const Cart = lazy(() => import("./pages/Cart"));
 const Checkout = lazy(() => import("./pages/Checkout"));
 const Login = lazy(() => import("./pages/Login"));
@@ -65,6 +68,7 @@ const App = () => (
       <BrowserRouter>
         <AuthProvider>
           <CartProvider>
+            <CompareProvider>
             <Toaster />
             <Sonner />
             <SplashScreen />
@@ -114,6 +118,7 @@ const App = () => (
           <Route path="/brand/:slug" element={<BrandPage />} />
                           <Route path="/product/:slug" element={<ProductDetail />} />
                           <Route path="/products/:slug" element={<ProductDetail />} />
+                          <Route path="/compare" element={<Compare />} />
                           <Route path="/cart" element={<Cart />} />
                           <Route path="/checkout" element={<Checkout />} />
                           <Route path="/login" element={<Login />} />
@@ -171,12 +176,14 @@ const App = () => (
                       </main>
                       <Footer />
                       <BottomNav />
+                      <Suspense fallback={null}><CompareTray /></Suspense>
                     </>
 
                   </Suspense>
                 }
               />
             </Routes>
+            </CompareProvider>
           </CartProvider>
         </AuthProvider>
       </BrowserRouter>

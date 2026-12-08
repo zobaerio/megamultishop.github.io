@@ -1,11 +1,13 @@
 import { useParams, Link, useNavigate } from "react-router-dom";
-import { Star, ShoppingCart, Minus, Plus, ChevronLeft, Heart, Share2, Copy, MessageCircle, Loader2, Send, Truck, ShieldCheck, RotateCcw, Zap, BadgeCheck } from "lucide-react";
+import { Star, ShoppingCart, Minus, Plus, ChevronLeft, Heart, Share2, Copy, MessageCircle, Loader2, Send, Truck, ShieldCheck, RotateCcw, Zap, BadgeCheck, Play, Tag } from "lucide-react";
 import { useProductBySlug, useRelatedProducts } from "@/hooks/useProducts";
 import { useWishlist } from "@/hooks/useWishlist";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import ProductCard from "@/components/product/ProductCard";
 import ProductQA from "@/components/product/ProductQA";
+import BoughtTogether from "@/components/product/BoughtTogether";
+import { parseProductVideo } from "@/lib/productExtras";
 import { fetchVerifiedReviewers } from "@/lib/verifiedPurchase";
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
@@ -72,6 +74,12 @@ export default function ProductDetail() {
   const discount = product.discountPrice
     ? Math.round(((product.price - product.discountPrice) / product.price) * 100)
     : 0;
+
+  // Step 10: optional product video becomes one extra gallery slide,
+  // selected when selectedImage points past the last image.
+  const video = parseProductVideo(product.videoUrl);
+  const imageCount = product.images?.length ?? 0;
+  const showVideo = !!video && selectedImage === imageCount;
 
   const handleAdd = () => {
     if (product.sizes && product.sizes.length > 0 && !selectedSize) {
@@ -171,7 +179,27 @@ export default function ProductDetail() {
       <div className="grid gap-6 md:grid-cols-2 md:gap-8 [&>*]:min-w-0">
         <div className="min-w-0">
           <div className="relative aspect-square overflow-hidden rounded-3xl border border-border bg-muted shadow-card">
-            {product.images && product.images.length > 0 && product.images[selectedImage] ? (
+            {showVideo && video ? (
+              video.kind === "file" ? (
+                <video
+                  key="product-video"
+                  src={video.url}
+                  controls
+                  playsInline
+                  className="h-full w-full bg-black object-contain"
+                  poster={product.images?.[0]}
+                />
+              ) : (
+                <iframe
+                  key="product-video"
+                  src={video.embedUrl}
+                  title={`${product.name} — ভিডিও`}
+                  className="h-full w-full bg-black"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              )
+            ) : product.images && product.images.length > 0 && product.images[selectedImage] ? (
               <img
                 key={selectedImage}
                 src={product.images[selectedImage]}
@@ -197,9 +225,9 @@ export default function ProductDetail() {
               <Heart className={`h-5 w-5 ${wishlisted ? "fill-destructive text-destructive" : "text-muted-foreground"}`} />
             </button>
           </div>
-          {product.images && product.images.length > 1 && (
+          {(imageCount > 1 || video) && (
             <div className="mt-3 flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
-              {product.images.map((src, i) => (
+              {(product.images || []).map((src, i) => (
                 <button
                   key={i}
                   onClick={() => setSelectedImage(i)}
@@ -213,6 +241,26 @@ export default function ProductDetail() {
                   <img src={src} alt="" loading="lazy" onError={(e) => { (e.currentTarget.parentElement as HTMLElement).style.display = "none"; }} className="h-full w-full object-cover" />
                 </button>
               ))}
+              {video && (
+                <button
+                  onClick={() => setSelectedImage(imageCount)}
+                  className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 transition-all sm:h-20 sm:w-20 ${
+                    showVideo
+                      ? "border-primary shadow-hover"
+                      : "border-border opacity-80 hover:opacity-100"
+                  }`}
+                  aria-label="পণ্যের ভিডিও দেখুন"
+                >
+                  {product.images?.[0] ? (
+                    <img src={product.images[0]} alt="" loading="lazy" className="h-full w-full object-cover" />
+                  ) : (
+                    <span className="block h-full w-full bg-foreground" />
+                  )}
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/45">
+                    <Play className="h-6 w-6 fill-white text-white" />
+                  </span>
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -309,6 +357,21 @@ export default function ProductDetail() {
 
           <p className="mb-4 whitespace-pre-line break-words text-sm text-muted-foreground [overflow-wrap:anywhere]">{product.description}</p>
 
+          {product.tags && product.tags.length > 0 && (
+            <div className="mb-4 flex flex-wrap items-center gap-1.5">
+              <Tag className="h-4 w-4 text-muted-foreground" />
+              {product.tags.map((t) => (
+                <Link
+                  key={t}
+                  to={`/products?tag=${encodeURIComponent(t)}`}
+                  className="rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary"
+                >
+                  #{t}
+                </Link>
+              ))}
+            </div>
+          )}
+
           {isExternal && (
             <div className="mb-4 flex items-center gap-2">
               <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-accent text-accent-foreground text-xs font-bold">
@@ -381,7 +444,7 @@ export default function ProductDetail() {
 
           <div className="rounded-2xl border border-border bg-card p-4 shadow-card">
             <p className="mb-3 flex items-center gap-2 font-display font-bold text-foreground">
-              <Truck className="h-5 w-5 text-primary" /> Delivery Info
+              <Truck className="h-5 w-5 text-primary" /> Delivery, Warranty & Returns
             </p>
             <ul className="space-y-2 text-sm text-muted-foreground">
               <li className="flex items-start gap-2">
@@ -392,9 +455,23 @@ export default function ProductDetail() {
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
                 <span className="min-w-0">ক্যাশ অন ডেলিভারি • bKash • Nagad — নিরাপদ পেমেন্ট</span>
               </li>
+              {product.warrantyInfo && (
+                <li className="flex items-start gap-2">
+                  <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                  <span className="min-w-0">
+                    <span className="font-medium text-foreground">ওয়ারেন্টি: </span>
+                    {product.warrantyInfo}
+                  </span>
+                </li>
+              )}
               <li className="flex items-start gap-2">
                 <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-                <span className="min-w-0">৭ দিনের সহজ রিটার্ন পলিসি</span>
+                <span className="min-w-0">
+                  {product.returnInfo || "৭ দিনের সহজ রিটার্ন পলিসি"}{" "}
+                  <Link to="/return-policy" className="font-medium text-primary hover:underline">
+                    বিস্তারিত পলিসি
+                  </Link>
+                </span>
               </li>
             </ul>
           </div>
@@ -439,6 +516,34 @@ export default function ProductDetail() {
           </div>
         </div>
       )}
+
+      {/* Step 10: specifications table — renders only when the admin
+          has filled real specs for this product. */}
+      {product.specifications && product.specifications.length > 0 && (
+        <section className="mb-12">
+          <h2 className="mb-4 font-display text-lg font-bold text-foreground">
+            স্পেসিফিকেশন — Specifications
+          </h2>
+          <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+            <table className="w-full text-sm">
+              <tbody>
+                {product.specifications.map((spec, i) => (
+                  <tr key={`${spec.label}-${i}`} className={i % 2 ? "bg-muted/40" : ""}>
+                    <th className="w-2/5 min-w-[7rem] p-3 text-left align-top font-semibold text-foreground">
+                      {spec.label}
+                    </th>
+                    <td className="p-3 align-top whitespace-pre-line break-words text-muted-foreground [overflow-wrap:anywhere]">
+                      {spec.value}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      <BoughtTogether product={product} mainSize={selectedSize} />
 
       <ReviewsSection productId={product.id} />
 

@@ -1,5 +1,11 @@
 import type { OrderStatus } from "@/lib/orderStatus";
 
+/** One row of a product's specification table (products.specifications JSONB). */
+export interface ProductSpec {
+  label: string;
+  value: string;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -25,6 +31,12 @@ export interface Product {
   sourceUrl?: string | null;
   affiliateUrl?: string | null;
   buttonText?: string | null;
+  /** Step 10 extras (products.video_url etc., migration 20261208310000). */
+  videoUrl?: string | null;
+  specifications?: ProductSpec[] | null;
+  tags?: string[];
+  warrantyInfo?: string | null;
+  returnInfo?: string | null;
 }
 
 export interface CartItem {

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Product } from "@/types";
+import { normalizeSpecs } from "@/lib/productExtras";
 
 // ShopBase serves product images from /public/uploads/shop/products/ — the
 // /images/product/ variant 404s, so normalize any legacy URL to the live path.
@@ -8,7 +9,7 @@ export function fixImageUrl(u: string): string {
   return u.replace("shopbasebd.com/images/product/", "shopbasebd.com/public/uploads/shop/products/");
 }
 
-function mapDbProduct(p: any): Product {
+export function mapDbProduct(p: any): Product {
   return {
     id: p.id,
     name: p.name,
@@ -32,6 +33,13 @@ function mapDbProduct(p: any): Product {
     sourceUrl: p.source_url ?? null,
     affiliateUrl: p.affiliate_url ?? null,
     buttonText: p.button_text ?? null,
+    // Step 10 extras — absent (undefined) before migration 20261208310000,
+    // in which case the detail page simply renders without those sections.
+    videoUrl: p.video_url ?? null,
+    specifications: normalizeSpecs(p.specifications),
+    tags: Array.isArray(p.tags) ? p.tags.filter((t: unknown) => typeof t === "string" && t.trim()) : [],
+    warrantyInfo: p.warranty_info ?? null,
+    returnInfo: p.return_info ?? null,
   };
 }
 
@@ -56,10 +64,12 @@ export function useProductsByReseller(resellerId: string | null) {
 // Light column set for list views: everything a card/grid needs, without the
 // long description text (the detail page fetches its own full row by slug).
 const LIST_COLUMNS =
-  "id,name,slug,price,discount_price,stock,category,images,rating,review_count,sizes,brand,brand_id,shop_name,reseller_id,created_at,product_type,source_platform,source_url,affiliate_url,button_text";
+  "id,name,slug,price,discount_price,stock,category,images,rating,review_count,sizes,brand,brand_id,shop_name,reseller_id,created_at,product_type,source_platform,source_url,affiliate_url,button_text,tags";
 // Pre-step-9 column set: if the brands migration has not been applied
 // yet, selecting brand/brand_id would error and empty the whole shop —
-// fetchAllProducts falls back to this set in that case.
+// fetchAllProducts falls back to this set in that case. (tags, added in
+// step 10, rides the same fallback: pre-migration the tag filter just
+// finds nothing.)
 const LEGACY_LIST_COLUMNS =
   "id,name,slug,price,discount_price,stock,category,images,rating,review_count,sizes,shop_name,reseller_id,created_at,product_type,source_platform,source_url,affiliate_url,button_text";
 

@@ -63,6 +63,7 @@ export default function Products() {
   const [searchParams, setSearchParams] = useSearchParams();
   const search = searchParams.get("search") || "";
   const category = searchParams.get("category") || "";
+  const tag = searchParams.get("tag") || "";
   const { products, loading } = useAllProducts();
   const wishlist = useWishlist();
 
@@ -208,6 +209,13 @@ export default function Products() {
         : [category];
       result = result.filter((p) => slugs.includes(p.category));
     }
+    // Step 10: tag filter — /products?tag=<tag> from ProductDetail chips
+    if (tag) {
+      const t = tag.trim().toLowerCase();
+      result = result.filter((p) =>
+        (p.tags || []).some((x) => x.trim().toLowerCase() === t)
+      );
+    }
     const priceOf = (p: Product) => p.discountPrice ?? p.price;
     const discountPct = (p: Product) =>
       p.discountPrice ? (p.price - p.discountPrice) / p.price : 0;
@@ -246,7 +254,7 @@ export default function Products() {
         );
     }
     return sorted;
-  }, [products, debouncedSearch, category, sort, priceMin, priceMax, selectedBrands, selectedSizes, minRating, minDiscount, inStockOnly]);
+  }, [products, debouncedSearch, category, tag, sort, priceMin, priceMax, selectedBrands, selectedSizes, minRating, minDiscount, inStockOnly]);
 
   // Reset paging when filters/search change (skip first run so URL `show` is honored)
   useEffect(() => {
@@ -255,7 +263,7 @@ export default function Products() {
       return;
     }
     setVisibleCount(PAGE_SIZE);
-  }, [debouncedSearch, category, priceMin, priceMax, selectedBrands, selectedSizes, minRating, minDiscount, inStockOnly]);
+  }, [debouncedSearch, category, tag, priceMin, priceMax, selectedBrands, selectedSizes, minRating, minDiscount, inStockOnly]);
 
   // Persist visibleCount to URL (?show=) so back/refresh restores position
   useEffect(() => {
@@ -315,7 +323,9 @@ export default function Products() {
   const rowHeight = cellWidth > 0 ? Math.round(cellWidth + 150) + GAP : 360;
   const rowCount = Math.ceil(visibleProducts.length / columns);
 
-  const title = search
+  const title = tag
+    ? `Tag: #${tag}`
+    : search
     ? `Search: "${search}"`
     : category
     ? categories.find((c) => c.slug === category)?.name || category
@@ -472,6 +482,28 @@ export default function Products() {
           </p>
         </div>
       </div>
+
+      {/* Step 10: active tag filter chip (from ProductDetail tag links) */}
+      {tag && (
+        <div className="mb-4 flex items-center gap-2">
+          <span className="text-sm text-muted-foreground">ট্যাগ:</span>
+          <span className="flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-xs font-bold text-primary-foreground">
+            #{tag}
+            <button
+              type="button"
+              aria-label="ট্যাগ ফিল্টার সরান"
+              onClick={() => {
+                const next = new URLSearchParams(searchParams);
+                next.delete("tag");
+                setSearchParams(next, { replace: true });
+              }}
+              className="rounded-full hover:bg-white/20"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </span>
+        </div>
+      )}
 
       {/* Sub-category boxes for a top-level category */}
       {activeGroup?.subcategories && activeGroup.subcategories.length > 0 && (

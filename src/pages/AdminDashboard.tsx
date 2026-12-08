@@ -21,6 +21,7 @@ import ReviewsModerationTab from "@/components/admin/ReviewsModerationTab";
 import SupportTicketsTab from "@/components/admin/SupportTicketsTab";
 import BrandsTab from "@/components/admin/BrandsTab";
 import BrandSelect from "@/components/product/BrandSelect";
+import { normalizeSpecs, parseTagsInput } from "@/lib/productExtras";
 import ResellerApplications from "@/components/admin/ResellerApplications";
 import ResellerCentre from "@/components/admin/ResellerCentre";
 import ResellerSettings from "@/components/admin/ResellerSettings";
@@ -333,7 +334,8 @@ function ProductsTab() {
   const ITEMS_PER_PAGE = 20;
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<any>(null);
-  const [form, setForm] = useState({ name: "", slug: "", price: "", discount_price: "", stock: "", category: "", description: "", sizes: "", copies: "1", brand_id: "" });
+  const [form, setForm] = useState({ name: "", slug: "", price: "", discount_price: "", stock: "", category: "", description: "", sizes: "", copies: "1", brand_id: "", video_url: "", tags: "", warranty_info: "", return_info: "" });
+  const [specRows, setSpecRows] = useState<{ label: string; value: string }[]>([]);
   const [brandName, setBrandName] = useState<string | null>(null);
   const [imageFiles, setImageFiles] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -362,7 +364,8 @@ function ProductsTab() {
   }, [fetchProducts]);
 
   const resetForm = () => {
-    setForm({ name: "", slug: "", price: "", discount_price: "", stock: "", category: "", description: "", sizes: "", copies: "1", brand_id: "" });
+    setForm({ name: "", slug: "", price: "", discount_price: "", stock: "", category: "", description: "", sizes: "", copies: "1", brand_id: "", video_url: "", tags: "", warranty_info: "", return_info: "" });
+    setSpecRows([]);
     setBrandName(null);
     setImageFiles([]);
     setEditing(null);
@@ -415,10 +418,49 @@ function ProductsTab() {
         .in("id", ids);
       if (error) toast.warning("ব্র্যান্ড লিংক সেভ হয়নি — brands মাইগ্রেশন প্রয়োগ বাকি থাকতে পারে");
     };
+    // Step 10: product extras (video_url / specifications / tags /
+    // warranty_info / return_info, migration 20261208310000) are also
+    // written as a best-effort second step — the generated types don't
+    // know the columns yet, and product saving must never break before
+    // that migration is applied. Runs when any extras field is filled,
+    // or when editing a product that already had extras (so clearing
+    // them works too).
+    const cleanSpecs = specRows
+      .map((r) => ({ label: r.label.trim(), value: r.value.trim() }))
+      .filter((r) => r.label && r.value);
+    const extrasPayload = {
+      video_url: form.video_url.trim() || null,
+      specifications: cleanSpecs.length > 0 ? cleanSpecs : null,
+      tags: parseTagsInput(form.tags),
+      warranty_info: form.warranty_info.trim() || null,
+      return_info: form.return_info.trim() || null,
+    };
+    const editingHadExtras = !!(
+      (editing as any)?.video_url ||
+      (editing as any)?.warranty_info ||
+      (editing as any)?.return_info ||
+      ((editing as any)?.tags?.length ?? 0) > 0 ||
+      ((editing as any)?.specifications != null)
+    );
+    const extrasTouched =
+      !!extrasPayload.video_url ||
+      !!extrasPayload.warranty_info ||
+      !!extrasPayload.return_info ||
+      extrasPayload.tags.length > 0 ||
+      cleanSpecs.length > 0 ||
+      editingHadExtras;
+    const syncExtras = async (ids: string[]) => {
+      if (ids.length === 0 || !extrasTouched) return;
+      const { error } = await (supabase as any)
+        .from("products")
+        .update(extrasPayload)
+        .in("id", ids);
+      if (error) toast.warning("ভিডিও/স্পেসিফিকেশন/ট্যাগ সেভ হয়নি — product extras মাইগ্রেশন প্রয়োগ বাকি থাকতে পারে");
+    };
     if (editing) {
       const { error } = await supabase.from("products").update(payload).eq("id", editing.id);
       if (error) toast.error(error.message);
-      else { await syncBrandId([editing.id]); toast.success("Product updated"); resetForm(); }
+      else { await syncBrandId([editing.id]); await syncExtras([editing.id]); toast.success("Product updated"); resetForm(); }
     } else {
       const copies = Math.min(5, Math.max(1, Number(form.copies) || 1));
       const ts = Date.now().toString(36);
@@ -428,7 +470,7 @@ function ProductsTab() {
       }));
       const { data, error } = await supabase.from("products").insert(rows).select("id");
       if (error) toast.error(error.message);
-      else { await syncBrandId((data || []).map((r: any) => r.id)); toast.success(copies > 1 ? `${copies} copies created!` : "Product created"); resetForm(); }
+      else { const newIds = (data || []).map((r: any) => r.id); await syncBrandId(newIds); await syncExtras(newIds); toast.success(copies > 1 ? `${copies} copies created!` : "Product created"); resetForm(); }
     }
   };
 
@@ -481,7 +523,12 @@ function ProductsTab() {
       sizes: (p.sizes || []).join(", "),
       copies: "1",
       brand_id: p.brand_id || "",
+      video_url: p.video_url || "",
+      tags: (p.tags || []).join(", "),
+      warranty_info: p.warranty_info || "",
+      return_info: p.return_info || "",
     });
+    setSpecRows(normalizeSpecs(p.specifications) || []);
     setBrandName(p.brand || null);
     setImageFiles(p.images || []);
     setEditing(p);
@@ -590,6 +637,60 @@ function ProductsTab() {
             <input value={form.sizes} onChange={(e) => setForm({ ...form, sizes: e.target.value })}
               placeholder="S, M, L, XL, XXL"
               className="w-full px-3 py-2 rounded-lg border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+          </div>
+          {/* Step 10: product extras */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-1">Product Video URL (YouTube / MP4, ঐচ্ছিক)</label>
+              <input value={form.video_url} onChange={(e) => setForm({ ...form, video_url: e.target.value })}
+                placeholder="https://www.youtube.com/watch?v=…"
+                className="w-full px-3 py-2 rounded-lg border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-1">Tags (comma separated, ঐচ্ছিক)</label>
+              <input value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })}
+                placeholder="ঈদ কালেকশন, বেস্ট সেলার, নতুন"
+                className="w-full px-3 py-2 rounded-lg border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-muted-foreground mb-1">Specifications (স্পেসিফিকেশন — ঐচ্ছিক)</label>
+            <div className="space-y-2">
+              {specRows.map((row, i) => (
+                <div key={i} className="flex gap-2">
+                  <input value={row.label}
+                    onChange={(e) => setSpecRows((prev) => prev.map((r, j) => (j === i ? { ...r, label: e.target.value } : r)))}
+                    placeholder="নাম (যেমন: ফ্যাব্রিক)"
+                    className="w-2/5 min-w-0 px-3 py-2 rounded-lg border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+                  <input value={row.value}
+                    onChange={(e) => setSpecRows((prev) => prev.map((r, j) => (j === i ? { ...r, value: e.target.value } : r)))}
+                    placeholder="মান (যেমন: ১০০% সুতি)"
+                    className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+                  <button type="button" onClick={() => setSpecRows((prev) => prev.filter((_, j) => j !== i))}
+                    className="shrink-0 p-2 rounded-lg border border-border text-muted-foreground hover:text-destructive hover:border-destructive transition-colors" aria-label="স্পেসিফিকেশন সারি মুছুন">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+              <button type="button" onClick={() => setSpecRows((prev) => [...prev, { label: "", value: "" }])}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-dashed border-border text-xs font-medium text-muted-foreground hover:border-primary hover:text-primary transition-colors">
+                <Plus className="w-3.5 h-3.5" /> স্পেসিফিকেশন যোগ করুন
+              </button>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-1">Warranty Info (শুধু এই পণ্যের জন্য, ঐচ্ছিক)</label>
+              <textarea value={form.warranty_info} onChange={(e) => setForm({ ...form, warranty_info: e.target.value })}
+                placeholder="যেমন: ১ বছরের সার্ভিস ওয়ারেন্টি (খালি রাখলে ওয়ারেন্টি দাবি দেখানো হবে না)"
+                className="w-full px-3 py-2 rounded-lg border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring" rows={2} />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-1">Return Info (শুধু এই পণ্যের জন্য, ঐচ্ছিক)</label>
+              <textarea value={form.return_info} onChange={(e) => setForm({ ...form, return_info: e.target.value })}
+                placeholder="খালি রাখলে দোকানের সাধারণ ৭ দিনের রিটার্ন পলিসি দেখানো হবে"
+                className="w-full px-3 py-2 rounded-lg border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring" rows={2} />
+            </div>
           </div>
           <div>
             <label className="block text-xs font-medium text-muted-foreground mb-1">Images</label>
