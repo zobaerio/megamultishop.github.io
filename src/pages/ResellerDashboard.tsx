@@ -18,6 +18,8 @@ const ResellerMarketing = lazy(() => import("@/components/reseller/ResellerMarke
 const DashboardNotifications = lazy(() => import("@/components/dashboard/DashboardNotifications"));
 const SupportTickets = lazy(() => import("@/components/support/SupportTickets"));
 const WalletLedger = lazy(() => import("@/components/reseller/WalletLedger"));
+const ResellerTierCard = lazy(() => import("@/components/reseller/ResellerTierCard"));
+const WalletStatement = lazy(() => import("@/components/reseller/WalletStatement"));
 const ShopNameEditor = lazy(() => import("@/components/reseller/ShopNameEditor"));
 const ResellerAISummary = lazy(() => import("@/components/reseller/ResellerAISummary"));
 const ExportReport = lazy(() => import("@/components/reseller/ExportReport"));
@@ -466,6 +468,13 @@ export default function ResellerDashboard() {
           </div>
         </div>
 
+        {/* P12: tier card — current tier + progress from lifetime
+            completed sales (reseller_tier_status RPC). Renders nothing
+            until the P12 migration is applied. */}
+        <Suspense fallback={<ChartFallback />}>
+          <ResellerTierCard userId={user!.id} />
+        </Suspense>
+
         {/* P7: wallet ledger — balance + immutable transaction history */}
         <Suspense fallback={<ChartFallback />}>
           <WalletLedger txns={walletTxns} balance={ledgerBalance} />
@@ -635,6 +644,11 @@ export default function ResellerDashboard() {
           />
         </Suspense>
 
+        {/* P12: wallet statement — ledger CSV + printable statement for
+            the SAME selected range as the sales export above */}
+        <Suspense fallback={<ChartFallback />}>
+          <WalletStatement userId={user!.id} range={range} rangeLabel={rangeLabelText} />
+        </Suspense>
 
         {/* Charts always render now — with a date range that has no sales
             they show an honest empty state instead of disappearing. */}

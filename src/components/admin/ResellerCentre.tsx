@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { ChevronDown, ChevronUp, Loader2, Search } from "lucide-react";
+import { ChevronDown, ChevronUp, FileDown, Loader2, Printer, Search } from "lucide-react";
 import { fetchResellerMoney, type ResellerMoney } from "@/lib/resellerBalances";
+import {
+  computeStatement,
+  downloadCSV,
+  printLedgerStatement,
+  type LedgerTxn,
+} from "@/lib/resellerStatement";
 
 /**
  * Reseller programme phase 11: admin reseller management centre.
@@ -195,6 +201,69 @@ export default function ResellerCentre({ onChanged }: { onChanged?: () => void }
     onChanged?.();
   };
 
+  // P12: export the list exactly as filtered on screen (search +
+  // status), with the same ledger-inclusive balances the rows show.
+  const exportListCSV = () => {
+    const esc = (v: unknown) => {
+      const s = String(v ?? "");
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const lines: string[] = [];
+    lines.push("Mega Multi Shop - Reseller List");
+    lines.push(`Generated,${new Date().toLocaleString()}`);
+    lines.push("");
+    lines.push("Name,Shop,Phone,Status,Joined,Orders,Total Sales (BDT),Commission Balance (BDT),Wallet Ledger (BDT),Total Balance (BDT)");
+    filtered.forEach((r) => {
+      const prof = profiles.get(r.user_id);
+      const m = money.get(r.user_id);
+      const os = orderStats.get(r.user_id) || { orders: 0, sales: 0 };
+      lines.push(
+        [
+          esc(r.full_name || prof?.full_name || ""),
+          esc(r.shop_name || prof?.shop_name || ""),
+          esc(r.phone || ""),
+          esc(STATUS_LABEL[r.status] || r.status),
+          esc(new Date(r.created_at).toLocaleDateString()),
+          os.orders,
+          Math.round(os.sales),
+          Math.round(m?.legacyAvailable || 0),
+          Math.round(m?.ledger || 0),
+          Math.round(m?.available || 0),
+        ].join(",")
+      );
+    });
+    downloadCSV(`reseller-list-${Date.now()}.csv`, lines);
+    toast.success("রিসেলার তালিকা CSV ডাউনলোড হয়েছে");
+  };
+
+  // P12: all-time wallet statement for one reseller — full ledger
+  // fetched oldest-first (the detail panel only holds the latest 30),
+  // printed with the shared invoice-style print view.
+  const printStatement = async (reg: Reg) => {
+    setBusy(reg.user_id + "statement");
+    const { data, error } = await db
+      .from("reseller_wallet_transactions")
+      .select("id, type, amount, balance_after, reference_type, note, created_at")
+      .eq("reseller_id", reg.user_id)
+      .order("created_at", { ascending: true })
+      .limit(5000);
+    setBusy(null);
+    if (error) return toast.error(error.message);
+    const prof = profiles.get(reg.user_id);
+    const label = `${reg.full_name || prof?.full_name || "রিসেলার"}${(reg.shop_name || prof?.shop_name) ? ` • ${reg.shop_name || prof?.shop_name}` : ""}`;
+    const m = money.get(reg.user_id);
+    printLedgerStatement({
+      resellerLabel: label,
+      periodLabel: "সব সময়",
+      statement: computeStatement((data as LedgerTxn[]) || [], { from: null, to: null }),
+      summaryLines: [
+        { label: "কমিশন ব্যালেন্স (লিগ্যাসি)", value: fmt(m?.legacyAvailable || 0) },
+        { label: "ওয়ালেট লেজার", value: fmt(m?.ledger || 0) },
+        { label: "মোট ব্যালেন্স", value: fmt(m?.available || 0) },
+      ],
+    });
+  };
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return regs.filter((r) => {
@@ -226,14 +295,22 @@ export default function ResellerCentre({ onChanged }: { onChanged?: () => void }
 
   return (
     <div className="space-y-3">
-      <div className="relative">
-        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="নাম, দোকান বা ফোন নম্বর দিয়ে খুঁজুন…"
-          className={`${input} w-full pl-9`}
-        />
+      <div className="flex gap-2">
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="নাম, দোকান বা ফোন নম্বর দিয়ে খুঁজুন…"
+            className={`${input} w-full pl-9`}
+          />
+        </div>
+        <button
+          onClick={exportListCSV}
+          className="shrink-0 px-3 py-2 rounded-lg bg-success text-success-foreground text-sm font-medium flex items-center gap-1.5 hover:opacity-90"
+        >
+          <FileDown className="w-4 h-4" /> CSV ({filtered.length})
+        </button>
       </div>
 
       <div className="flex gap-1.5 overflow-x-auto -mx-1 px-1 sm:flex-wrap sm:overflow-visible">
@@ -344,7 +421,21 @@ export default function ResellerCentre({ onChanged }: { onChanged?: () => void }
                     </div>
 
                     <div>
-                      <h4 className="text-xs font-bold text-foreground mb-1.5">📒 ওয়ালেট লেজার (সর্বশেষ {detail.txns.length}টি)</h4>
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                        <h4 className="text-xs font-bold text-foreground">📒 ওয়ালেট লেজার (সর্বশেষ {detail.txns.length}টি)</h4>
+                        <button
+                          onClick={() => printStatement(r)}
+                          disabled={busy !== null}
+                          className="px-2.5 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-50 flex items-center gap-1.5"
+                        >
+                          {busy === r.user_id + "statement" ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Printer className="w-3.5 h-3.5" />
+                          )}
+                          পূর্ণ স্টেটমেন্ট প্রিন্ট
+                        </button>
+                      </div>
                       {detail.txns.length === 0 && <p className="text-xs text-muted-foreground">কোনো লেজার এন্ট্রি নেই</p>}
                       <div className="space-y-1">
                         {detail.txns.map((t: any) => (

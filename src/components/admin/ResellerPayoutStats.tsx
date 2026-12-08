@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchResellerMoney } from "@/lib/resellerBalances";
 
 const fmt = (n: number) => "৳" + Math.round(n).toLocaleString("en-US");
 
 type Stats = {
-  commission: number; credits: number; paid: number; pending: number;
+  earned: number; paid: number; pending: number;
   pendingCount: number; bkash: number; nagad: number;
+  available: number; ledger: number;
 };
 
 export default function ResellerPayoutStats() {
@@ -13,23 +15,37 @@ export default function ResellerPayoutStats() {
 
   useEffect(() => {
     const load = async () => {
-      const [c, cr, w] = await Promise.all([
-        supabase.from("reseller_commissions").select("commission_amount"),
-        supabase.from("reseller_credits").select("amount"),
+      // P12 fix: money totals come from the ONE shared definition
+      // (lib/resellerBalances — the same numbers the Sales table, the
+      // Reseller Centre and the reseller's own dashboard show). The
+      // old inline math ignored the P7 wallet ledger entirely and
+      // deducted ledger-held withdrawals a second time, so the
+      // "বাকি ব্যালেন্স" card disagreed with every other surface.
+      const [moneyMap, w] = await Promise.all([
+        fetchResellerMoney(),
         supabase.from("reseller_withdrawals").select("amount, status, payment_method"),
       ]);
+      let earned = 0;
+      let available = 0;
+      let ledger = 0;
+      moneyMap.forEach((m) => {
+        earned += m.commission + m.credits;
+        available += m.available;
+        ledger += m.ledger;
+      });
       const sum = (rows: any[] | null, k: string) => (rows || []).reduce((a, r) => a + Number(r[k] || 0), 0);
       const ws = (w.data || []) as any[];
       const paidRows = ws.filter((x) => x.status === "paid");
       const pendRows = ws.filter((x) => x.status === "pending" || x.status === "approved");
       setS({
-        commission: sum(c.data, "commission_amount"),
-        credits: sum(cr.data, "amount"),
+        earned,
         paid: sum(paidRows, "amount"),
         pending: sum(pendRows, "amount"),
         pendingCount: pendRows.length,
         bkash: sum(paidRows.filter((x) => x.payment_method === "bkash"), "amount"),
         nagad: sum(paidRows.filter((x) => x.payment_method === "nagad"), "amount"),
+        available,
+        ledger,
       });
     };
     load();
@@ -37,6 +53,7 @@ export default function ResellerPayoutStats() {
       .channel("reseller-payout-stats")
       .on("postgres_changes", { event: "*", schema: "public", table: "reseller_withdrawals" }, load)
       .on("postgres_changes", { event: "*", schema: "public", table: "reseller_commissions" }, load)
+      .on("postgres_changes", { event: "*", schema: "public", table: "reseller_wallet_transactions" }, load)
       .subscribe();
     const t = setInterval(load, 30000);
     return () => { supabase.removeChannel(ch); clearInterval(t); };
@@ -44,11 +61,11 @@ export default function ResellerPayoutStats() {
 
   const cards = s
     ? [
-        { label: "মোট কমিশন", value: fmt(s.commission + s.credits), sub: "রিসেলারদের আয়" },
+        { label: "মোট কমিশন", value: fmt(s.earned), sub: "রিসেলারদের আয়" },
         { label: "উইথড্র পেন্ডিং", value: fmt(s.pending), sub: `${s.pendingCount}টি রিকোয়েস্ট`, warn: s.pendingCount > 0 },
         { label: "পরিশোধিত", value: fmt(s.paid), sub: "মোট দেওয়া হয়েছে" },
         { label: "বিকাশে দেওয়া", value: fmt(s.bkash), sub: `নগদে ${fmt(s.nagad)}` },
-        { label: "বাকি ব্যালেন্স", value: fmt(s.commission + s.credits - s.paid - s.pending), sub: "এখনো তোলা হয়নি" },
+        { label: "বাকি ব্যালেন্স", value: fmt(s.available), sub: `কমিশন ব্যালেন্স + ওয়ালেট লেজার (${fmt(s.ledger)})` },
       ]
     : [];
 

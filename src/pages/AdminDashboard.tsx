@@ -21,6 +21,7 @@ import SupportTicketsTab from "@/components/admin/SupportTicketsTab";
 import ResellerApplications from "@/components/admin/ResellerApplications";
 import ResellerCentre from "@/components/admin/ResellerCentre";
 import ResellerSettings from "@/components/admin/ResellerSettings";
+import ResellerTierSettings from "@/components/admin/ResellerTierSettings";
 import { fetchResellerMoney } from "@/lib/resellerBalances";
 import WithdrawalSettings from "@/components/admin/WithdrawalSettings";
 import ResellerPayoutStats from "@/components/admin/ResellerPayoutStats";
@@ -1520,6 +1521,7 @@ function ResellersTab() {
         <div className="space-y-4">
           <WithdrawalSettings />
           <ResellerSettings />
+          <ResellerTierSettings />
           <input
             type="text"
             value={withdrawalSearch}
