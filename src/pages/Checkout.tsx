@@ -43,6 +43,7 @@ export default function Checkout() {
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
+  const [customerNote, setCustomerNote] = useState("");
   const [city, setCity] = useState<City>("dhaka");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
   const [txnId, setTxnId] = useState("");
@@ -148,7 +149,9 @@ export default function Checkout() {
           total,
           user_id: user?.id || null,
           referral_code: referralCode || null,
-        });
+          // customer_notes is newer than the generated DB types (step 4)
+          customer_notes: customerNote.trim().slice(0, 500) || null,
+        } as any);
 
       if (orderError) throw orderError;
       const { data: tid } = await supabase.rpc("order_tracking_id" as any, { _id: newOrderId });
@@ -184,6 +187,7 @@ export default function Checkout() {
         `👤 *Name:* ${fullName}\n` +
         `📞 *Phone:* ${phone}\n` +
         `📍 *Address:* ${address}\n` +
+        (customerNote.trim() ? `📝 *Note:* ${customerNote.trim()}\n` : "") +
         `🏙️ *City:* ${city === "dhaka" ? "Dhaka" : "Outside Dhaka"}\n` +
         `💳 *Payment:* ${paymentMethod.toUpperCase()}\n` +
         (isPrepaid ? `🧾 *TrxID:* ${txnId}\n` : "") +
@@ -258,6 +262,12 @@ export default function Checkout() {
                   }`}>{opt.label}</button>
               ))}
             </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-1">Order Note (ঐচ্ছিক)</label>
+            <textarea value={customerNote} onChange={(e) => setCustomerNote(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring text-sm"
+              rows={2} placeholder="যেমন: সন্ধ্যার পর ডেলিভারি দিবেন, গিফট প্যাক করবেন" maxLength={500} />
           </div>
           <div>
             <label className="block text-sm font-medium text-foreground mb-1">Payment Method *</label>

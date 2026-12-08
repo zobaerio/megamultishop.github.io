@@ -1,3 +1,5 @@
+import type { OrderStatus } from "@/lib/orderStatus";
+
 export interface Product {
   id: string;
   name: string;
@@ -40,7 +42,9 @@ export interface Order {
   total: number;
   paymentMethod: "bkash" | "nagad" | "cod";
   paymentStatus: "pending" | "paid" | "failed";
-  orderStatus: "pending" | "confirmed" | "shipped" | "delivered" | "cancelled";
+  orderStatus: OrderStatus;
+  customerNotes?: string | null;
+  adminNote?: string | null;
   createdAt: string;
 }
 

@@ -858,6 +858,12 @@ function OrdersTab() {
                 <span className="text-muted-foreground">Address</span>
                 <span className="font-medium text-foreground text-right max-w-[60%]">{o.address}</span>
               </div>
+              {o.customer_notes && (
+                <div className="flex justify-between items-start">
+                  <span className="text-muted-foreground shrink-0">Customer Note</span>
+                  <span className="font-medium text-foreground text-right max-w-[60%] break-words">{o.customer_notes}</span>
+                </div>
+              )}
             </div>
           </div>
 

@@ -19,6 +19,7 @@ type OrderLike = {
   order_status: string;
   created_at: string;
   admin_note?: string | null;
+  customer_notes?: string | null;
 };
 
 type ItemLike = {
@@ -117,7 +118,7 @@ export default function InvoiceButton({
   </div>
   <div class="cols">
     <div><h4>Billed To</h4><p><b>${esc(order.full_name)}</b></p><p>${esc(order.phone)}</p><p>${esc(order.address)}${order.city ? `, ${esc(order.city === "dhaka" ? "Dhaka" : "Outside Dhaka")}` : ""}</p></div>
-    <div><h4>Payment</h4><p>Method: ${esc(order.payment_method.toUpperCase())}</p><p>Status: ${esc(order.payment_status)}</p>${order.admin_note ? `<p>Note: ${esc(order.admin_note)}</p>` : ""}</div>
+    <div><h4>Payment</h4><p>Method: ${esc(order.payment_method.toUpperCase())}</p><p>Status: ${esc(order.payment_status)}</p>${order.customer_notes ? `<p>Customer Note: ${esc(order.customer_notes)}</p>` : ""}${order.admin_note ? `<p>Note: ${esc(order.admin_note)}</p>` : ""}</div>
   </div>
   <table>
     <thead><tr><th style="width:36px">#</th><th>Product</th><th style="text-align:center;width:60px">Qty</th><th style="text-align:right;width:90px">Price</th><th style="text-align:right;width:100px">Amount</th></tr></thead>

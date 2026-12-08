@@ -405,6 +405,12 @@ export default function TrackOrder() {
                   {order.address}, {order.city}
                 </p>
               </div>
+              {order.customer_notes && (
+                <div className="col-span-2">
+                  <p className="text-xs text-muted-foreground">Your Note</p>
+                  <p className="font-medium text-foreground break-words">{order.customer_notes}</p>
+                </div>
+              )}
             </div>
           </section>
 

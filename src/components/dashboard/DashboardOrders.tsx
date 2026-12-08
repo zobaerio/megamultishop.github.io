@@ -164,6 +164,13 @@ export default function DashboardOrders({ userId }: { userId: string }) {
                 </div>
               </section>
 
+              {order.customer_notes && (
+                <section>
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">আপনার নোট</h3>
+                  <p className="text-sm text-foreground break-words">{order.customer_notes}</p>
+                </section>
+              )}
+
               <div className="flex flex-wrap gap-2">
                 <InvoiceButton order={order} items={items[order.id]} label="Invoice ডাউনলোড / প্রিন্ট" />
               </div>
