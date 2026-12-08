@@ -347,7 +347,7 @@ serve(async (req) => {
       ? {
           url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
           key: GEMINI_API_KEY,
-          model: "gemini-2.5-flash",
+          model: "gemini-3-flash-preview",
         }
       : LOVABLE_API_KEY
       ? {
