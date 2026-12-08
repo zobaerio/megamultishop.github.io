@@ -8,7 +8,7 @@ import {
   Package, ShoppingCart, Users, DollarSign, LogOut, Image,
   UserCheck, Plus, Pencil, Trash2, X, Check, XCircle, Bell,
   ChevronLeft, Upload, Search, CheckSquare, Square,
-  Loader2, MessageSquare, ExternalLink, CreditCard, Ticket, Boxes
+  Loader2, MessageSquare, ExternalLink, CreditCard, Ticket, Boxes, LifeBuoy
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import BackButton from "@/components/ui/BackButton";
@@ -17,13 +17,14 @@ import UniversalImportDialog from "@/components/import/UniversalImportDialog";
 import CouponsTab from "@/components/admin/CouponsTab";
 import InventoryTab from "@/components/admin/InventoryTab";
 import ReviewsModerationTab from "@/components/admin/ReviewsModerationTab";
+import SupportTicketsTab from "@/components/admin/SupportTicketsTab";
 import ResellerApplications from "@/components/admin/ResellerApplications";
 import WithdrawalSettings from "@/components/admin/WithdrawalSettings";
 import ResellerPayoutStats from "@/components/admin/ResellerPayoutStats";
 import InvoiceButton from "@/components/orders/InvoiceButton";
 import { ORDER_STATUSES, ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/lib/orderStatus";
 
-type Tab = "dashboard" | "products" | "inventory" | "orders" | "payments" | "coupons" | "banners" | "resellers" | "notifications" | "reviews";
+type Tab = "dashboard" | "products" | "inventory" | "orders" | "payments" | "coupons" | "banners" | "resellers" | "notifications" | "reviews" | "support";
 
 
 export default function AdminDashboard() {
@@ -68,6 +69,7 @@ export default function AdminDashboard() {
     { id: "resellers" as Tab, label: "Resellers", icon: UserCheck },
     { id: "notifications" as Tab, label: "Notifications", icon: Bell },
     { id: "reviews" as Tab, label: "Reviews", icon: MessageSquare },
+    { id: "support" as Tab, label: "Support", icon: LifeBuoy },
   ];
 
   return (
@@ -118,6 +120,7 @@ export default function AdminDashboard() {
           {activeTab === "resellers" && <ResellersTab />}
           {activeTab === "notifications" && <NotificationsTab />}
           {activeTab === "reviews" && <ReviewsModerationTab />}
+          {activeTab === "support" && <SupportTicketsTab />}
         </div>
       </div>
     </div>

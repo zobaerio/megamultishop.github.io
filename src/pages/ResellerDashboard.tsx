@@ -15,6 +15,8 @@ const ResellerCatalog = lazy(() => import("@/components/reseller/ResellerCatalog
 const ResellerCRM = lazy(() => import("@/components/reseller/ResellerCRM"));
 const ResellerOrders = lazy(() => import("@/components/reseller/ResellerOrders"));
 const ResellerMarketing = lazy(() => import("@/components/reseller/ResellerMarketing"));
+const DashboardNotifications = lazy(() => import("@/components/dashboard/DashboardNotifications"));
+const SupportTickets = lazy(() => import("@/components/support/SupportTickets"));
 const WalletLedger = lazy(() => import("@/components/reseller/WalletLedger"));
 const ShopNameEditor = lazy(() => import("@/components/reseller/ShopNameEditor"));
 const ResellerAISummary = lazy(() => import("@/components/reseller/ResellerAISummary"));
@@ -677,6 +679,22 @@ export default function ResellerDashboard() {
         {/* Marketing tools: referral performance, reseller coupons, share helpers (phase 9) */}
         <Suspense fallback={<ChartFallback />}>
           <ResellerMarketing userId={user!.id} />
+        </Suspense>
+
+        {/* Notifications (phase 10): same component + table as the
+            customer dashboard — list, unread highlighting, mark-all-read */}
+        <div>
+          <h2 className="font-display font-bold text-foreground mb-3 flex items-center gap-2">
+            <Bell className="w-5 h-5 text-primary" /> নোটিফিকেশন
+          </h2>
+          <Suspense fallback={<ChartFallback />}>
+            <DashboardNotifications userId={user!.id} />
+          </Suspense>
+        </div>
+
+        {/* Support tickets (phase 10) */}
+        <Suspense fallback={<ChartFallback />}>
+          <SupportTickets userId={user!.id} defaultCategory="reseller" />
         </Suspense>
 
 

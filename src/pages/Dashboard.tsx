@@ -8,6 +8,7 @@ import {
   MapPin,
   Star,
   Bell,
+  LifeBuoy,
   ShieldCheck,
   Settings2,
   ShoppingCart,
@@ -25,6 +26,7 @@ const DashboardWishlist = lazy(() => import("@/components/dashboard/DashboardWis
 const DashboardAddresses = lazy(() => import("@/components/dashboard/DashboardAddresses"));
 const DashboardReviews = lazy(() => import("@/components/dashboard/DashboardReviews"));
 const DashboardNotifications = lazy(() => import("@/components/dashboard/DashboardNotifications"));
+const SupportTickets = lazy(() => import("@/components/support/SupportTickets"));
 const DashboardSecurity = lazy(() => import("@/components/dashboard/DashboardSecurity"));
 const DashboardReseller = lazy(() => import("@/components/dashboard/DashboardReseller"));
 const DashboardSettings = lazy(() => import("@/components/dashboard/DashboardSettings"));
@@ -37,6 +39,7 @@ const SECTIONS = [
   { id: "addresses", label: "সেভড অ্যাড্রেস", icon: MapPin },
   { id: "reviews", label: "আমার রিভিউ", icon: Star },
   { id: "notifications", label: "নোটিফিকেশন", icon: Bell },
+  { id: "support", label: "সাপোর্ট", icon: LifeBuoy },
   { id: "security", label: "সিকিউরিটি", icon: ShieldCheck },
   { id: "settings", label: "সেটিংস", icon: Settings2 },
 ] as const;
@@ -69,6 +72,8 @@ export default function Dashboard() {
         return <DashboardReviews userId={user.id} />;
       case "notifications":
         return <DashboardNotifications userId={user.id} />;
+      case "support":
+        return <SupportTickets userId={user.id} />;
       case "security":
         return <DashboardSecurity />;
       case "reseller":
