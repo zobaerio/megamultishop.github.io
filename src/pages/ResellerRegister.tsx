@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -48,41 +48,100 @@ const faqs = [
   },
 ];
 
+type RegState = {
+  status: string;
+  rejection_reason?: string | null;
+  shop_name?: string | null;
+} | null;
+
 export default function ResellerRegister() {
-  const { user, refreshRoles } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
+  const [reg, setReg] = useState<RegState>(null);
+  const [regLoaded, setRegLoaded] = useState(false);
+  const [form, setForm] = useState({
+    fullName: "",
+    phone: "",
+    email: "",
+    city: "",
+    address: "",
+    shopName: "",
+    facebookPage: "",
+    experience: "",
+    note: "",
+  });
+  const set = (k: keyof typeof form) => (e: { target: { value: string } }) =>
+    setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  const handleRegister = async () => {
+  // Load any existing application + prefill identity fields.
+  useEffect(() => {
+    if (!user) return;
+    (async () => {
+      const { data } = await (supabase.from("reseller_registrations") as any)
+        .select("status, rejection_reason, shop_name")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      setReg((data as RegState) ?? null);
+      setRegLoaded(true);
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      setForm((f) => ({
+        ...f,
+        fullName: f.fullName || (profile as any)?.full_name || "",
+        email: f.email || user.email || "",
+      }));
+    })();
+  }, [user]);
+
+  const handleApply = async () => {
     if (!user) {
       toast.error("Please login first");
       return;
     }
+    if (!form.fullName.trim()) return toast.error("আপনার পুরো নাম লিখুন");
+    if (!/^01\d{9}$/.test(form.phone.trim())) return toast.error("সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (01 দিয়ে শুরু)");
+    if (!form.city.trim()) return toast.error("আপনার জেলা/শহর লিখুন");
+    if (!form.shopName.trim()) return toast.error("আপনার শপের নাম লিখুন");
     setLoading(true);
-    
-    // 1. Insert registration record (safe to retry: an existing record is kept as-is)
-    const { error } = await supabase.from("reseller_registrations").insert({ user_id: user.id, status: "approved" });
-    if (error && !(error.message.includes("duplicate") || error.code === "23505")) {
-      toast.error(error.message);
-      setLoading(false);
-      return;
-    }
-    
-    // 2. Auto-assign reseller role
-    const { error: roleError } = await supabase.from("user_roles").insert({ user_id: user.id, role: "reseller" });
-    if (roleError && !roleError.message.includes("duplicate") && roleError.code !== "23505") {
-      toast.error(roleError.message);
-      setLoading(false);
-      return;
-    }
-    
-    // 3. Refresh roles in context and redirect to dashboard
-    await refreshRoles();
-    toast.success("🎉 রেজিস্ট্রেশন সফল! আপনার ড্যাশবোর্ডে যাচ্ছে...");
-    setSubmitted(true);
+    const { error } = await (supabase.from("reseller_registrations") as any).insert({
+      user_id: user.id,
+      status: "pending",
+      full_name: form.fullName.trim(),
+      phone: form.phone.trim(),
+      email: form.email.trim() || null,
+      city: form.city.trim(),
+      address: form.address.trim() || null,
+      shop_name: form.shopName.trim(),
+      facebook_page: form.facebookPage.trim() || null,
+      experience: form.experience || null,
+      applicant_note: form.note.trim() || null,
+    });
     setLoading(false);
-    navigate("/reseller");
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success("✅ আবেদন জমা হয়েছে! রিভিউ শেষে নোটিফিকেশনে জানিয়ে দেওয়া হবে।");
+    setReg({ status: "pending", shop_name: form.shopName.trim() });
+  };
+
+  const handleReapply = async () => {
+    if (!user) return;
+    setLoading(true);
+    const { error } = await (supabase.from("reseller_registrations") as any)
+      .delete()
+      .eq("user_id", user.id)
+      .eq("status", "rejected");
+    setLoading(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    setReg(null);
   };
 
   if (!user) {
@@ -95,42 +154,124 @@ export default function ResellerRegister() {
     );
   }
 
-  if (submitted) {
-    return (
-      <div className="container py-16 text-center">
-        <h1 className="text-2xl font-display font-bold mb-4">🎉 রেজিস্ট্রেশন সম্পন্ন!</h1>
-        <p className="text-muted-foreground">আপনার আবেদন রিভিউ করা হচ্ছে। অনুমোদিত হলে জানানো হবে।</p>
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-screen">
       <div className="container pt-6">
         <BackButton />
       </div>
-      {/* Hero / Registration Card */}
+      {/* Hero / Application Card */}
       <section className="container py-8 sm:py-16">
-        <div className="max-w-md mx-auto bg-card rounded-xl border border-border p-6 sm:p-8 shadow-card text-center">
-          <h1 className="text-xl sm:text-2xl font-display font-bold text-foreground mb-2">
+        <div className="max-w-md mx-auto bg-card rounded-xl border border-border p-6 sm:p-8 shadow-card">
+          <h1 className="text-xl sm:text-2xl font-display font-bold text-foreground mb-2 text-center">
             🎯 রিসেলার হিসেবে যোগ দিন
           </h1>
-          <p className="text-sm text-muted-foreground mb-6">
-            রেফারেল লিংকের মাধ্যমে প্রতিটি অর্ডারে ১০% কমিশন পান!
+          <p className="text-sm text-muted-foreground mb-6 text-center">
+            রেফারেল লিংকের মাধ্যমে প্রতিটি অর্ডারে ১০% কমিশন পান! আবেদন জমা দিন — অ্যাডমিন রিভিউ করে অনুমোদন দিলেই ড্যাশবোর্ড চালু হবে।
           </p>
-          <ul className="text-left text-sm space-y-2 mb-6">
-            <li className="flex items-start gap-2"><span className="text-primary">✓</span> আপনার ইউনিক রেফারেল লিংক পাবেন</li>
-            <li className="flex items-start gap-2"><span className="text-primary">✓</span> প্রতিটি রেফার্ড অর্ডারে ১০% কমিশন</li>
-            <li className="flex items-start gap-2"><span className="text-primary">✓</span> রিয়েল-টাইমে আয় ট্র্যাক করুন</li>
-            <li className="flex items-start gap-2"><span className="text-primary">✓</span> বিকাশ/নগদে যেকোনো সময় উইথড্র</li>
-          </ul>
-          <button
-            onClick={handleRegister}
-            disabled={loading}
-            className="w-full px-6 py-3 rounded-lg bg-gradient-primary text-primary-foreground font-bold text-sm hover:opacity-90 transition-opacity disabled:opacity-50"
-          >
-            {loading ? "সাবমিট হচ্ছে..." : "ফ্রি রেজিস্ট্রেশন করুন"}
-          </button>
+
+          {!regLoaded ? (
+            <p className="text-center text-sm text-muted-foreground py-6">লোড হচ্ছে...</p>
+          ) : reg?.status === "approved" ? (
+            <div className="text-center py-4">
+              <p className="text-4xl mb-3">🎉</p>
+              <p className="font-semibold text-foreground mb-2">আপনি একজন অনুমোদিত রিসেলার!</p>
+              <p className="text-sm text-muted-foreground mb-5">আপনার ড্যাশবোর্ড থেকে প্রোডাক্ট শেয়ার করে আয় শুরু করুন।</p>
+              <button
+                onClick={() => navigate("/reseller")}
+                className="w-full px-6 py-3 rounded-lg bg-gradient-primary text-primary-foreground font-bold text-sm hover:opacity-90 transition-opacity"
+              >
+                আমার ড্যাশবোর্ডে যান →
+              </button>
+            </div>
+          ) : reg?.status === "pending" || reg?.status === "under_review" ? (
+            <div className="text-center py-4">
+              <p className="text-4xl mb-3">⏳</p>
+              <p className="font-semibold text-foreground mb-2">আপনার আবেদন রিভিউ চলছে</p>
+              <p className="text-sm text-muted-foreground">
+                আবেদনটি {reg.status === "under_review" ? "রিভিউতে আছে" : "জমা হয়েছে"}। অনুমোদিত হলেই নোটিফিকেশনে জানিয়ে দেওয়া হবে — সাধারণত ২৪ ঘণ্টার মধ্যে।
+              </p>
+            </div>
+          ) : reg?.status === "suspended" || reg?.status === "deactivated" ? (
+            <div className="text-center py-4">
+              <p className="text-4xl mb-3">⛔</p>
+              <p className="font-semibold text-foreground mb-2">
+                আপনার রিসেলার অ্যাকাউন্ট {reg.status === "suspended" ? "সাময়িকভাবে স্থগিত" : "বন্ধ"} আছে
+              </p>
+              <p className="text-sm text-muted-foreground">বিস্তারিত জানতে আমাদের সাপোর্টে যোগাযোগ করুন।</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {reg?.status === "rejected" && (
+                <div className="rounded-lg bg-destructive/10 border border-destructive/20 p-3 text-sm">
+                  <p className="font-semibold text-destructive mb-1">আগের আবেদনটি গৃহীত হয়নি</p>
+                  {reg.rejection_reason && <p className="text-muted-foreground">কারণ: {reg.rejection_reason}</p>}
+                  <button
+                    onClick={handleReapply}
+                    disabled={loading}
+                    className="mt-2 text-primary font-semibold hover:underline disabled:opacity-50"
+                  >
+                    তথ্য ঠিক করে আবার আবেদন করুন →
+                  </button>
+                </div>
+              )}
+              {reg?.status !== "rejected" && (
+                <>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground">আপনার পুরো নাম *</label>
+                    <input value={form.fullName} onChange={set("fullName")} placeholder="যেমন: মোঃ রফিকুল ইসলাম" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground">মোবাইল নম্বর (WhatsApp) *</label>
+                    <input value={form.phone} onChange={set("phone")} placeholder="01XXXXXXXXX" inputMode="tel" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground">ইমেইল</label>
+                    <input value={form.email} onChange={set("email")} placeholder="you@example.com" inputMode="email" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground">আপনার শপের নাম *</label>
+                    <input value={form.shopName} onChange={set("shopName")} placeholder="যেমন: Rafik Fashion Shop" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs font-semibold text-foreground">জেলা/শহর *</label>
+                      <input value={form.city} onChange={set("city")} placeholder="যেমন: সাতক্ষীরা" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-foreground">অভিজ্ঞতা</label>
+                      <select value={form.experience} onChange={set("experience")} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground">
+                        <option value="">নির্বাচন করুন</option>
+                        <option value="new">একদম নতুন</option>
+                        <option value="lt1">১ বছরের কম</option>
+                        <option value="1-3">১–৩ বছর</option>
+                        <option value="3plus">৩+ বছর</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground">ঠিকানা</label>
+                    <input value={form.address} onChange={set("address")} placeholder="বাসা/হোল্ডিং, রোড, এলাকা" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground">Facebook পেজের লিংক (যদি থাকে)</label>
+                    <input value={form.facebookPage} onChange={set("facebookPage")} placeholder="facebook.com/yourpage" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground">কিছু বলতে চান? (ঐচ্ছিক)</label>
+                    <textarea value={form.note} onChange={set("note")} rows={2} maxLength={500} placeholder="আপনার বিক্রির অভিজ্ঞতা বা পরিকল্পনা..." className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground" />
+                  </div>
+                  <button
+                    onClick={handleApply}
+                    disabled={loading}
+                    className="w-full px-6 py-3 rounded-lg bg-gradient-primary text-primary-foreground font-bold text-sm hover:opacity-90 transition-opacity disabled:opacity-50"
+                  >
+                    {loading ? "জমা হচ্ছে..." : "আবেদন জমা দিন (ফ্রি)"}
+                  </button>
+                  <p className="text-[11px] text-muted-foreground text-center">জমা দিলেই রিসেলার হওয়া যাবে না — অ্যাডমিন রিভিউ ও অনুমোদনের পর ড্যাশবোর্ড চালু হবে।</p>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </section>
 

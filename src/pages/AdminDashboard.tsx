@@ -16,6 +16,7 @@ import ImportProductDialog from "@/components/import/ImportProductDialog";
 import UniversalImportDialog from "@/components/import/UniversalImportDialog";
 import CouponsTab from "@/components/admin/CouponsTab";
 import InventoryTab from "@/components/admin/InventoryTab";
+import ResellerApplications from "@/components/admin/ResellerApplications";
 import ResellerPayoutStats from "@/components/admin/ResellerPayoutStats";
 import InvoiceButton from "@/components/orders/InvoiceButton";
 import { ORDER_STATUSES, ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/lib/orderStatus";
@@ -1601,26 +1602,7 @@ function ResellersTab() {
         </div>
       )}
 
-      {activeSubTab === "registrations" && (
-        <div className="space-y-2">
-          {registrations.map((r) => (
-            <div key={r.id} className="bg-card border border-border rounded-lg p-3 flex flex-col sm:flex-row items-start sm:items-center gap-3">
-              <div className="flex-1">
-                <p className="text-xs font-mono text-foreground">{r.user_id.slice(0, 8)}...</p>
-                <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColors[r.status]}`}>{r.status}</span>
-                <p className="text-xs text-muted-foreground mt-1">{new Date(r.created_at).toLocaleDateString()}</p>
-              </div>
-              {r.status === "pending" && (
-                <div className="flex gap-2">
-                  <button onClick={() => handleApprove(r)} className="p-1.5 rounded bg-success/10 text-success hover:bg-success/20"><Check className="w-4 h-4" /></button>
-                  <button onClick={() => handleReject(r.id)} className="p-1.5 rounded bg-destructive/10 text-destructive hover:bg-destructive/20"><XCircle className="w-4 h-4" /></button>
-                </div>
-              )}
-            </div>
-          ))}
-          {registrations.length === 0 && <p className="text-center text-muted-foreground py-8">No registrations</p>}
-        </div>
-      )}
+      {activeSubTab === "registrations" && <ResellerApplications />}
     </div>
   );
 }
