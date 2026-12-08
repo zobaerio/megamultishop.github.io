@@ -161,6 +161,9 @@ export default function ProductDetail() {
                 key={selectedImage}
                 src={product.images[selectedImage]}
                 alt={product.name}
+                onError={() => {
+                  if (selectedImage < (product.images?.length ?? 0) - 1) setSelectedImage(selectedImage + 1);
+                }}
                 className="h-full w-full animate-fade-in-up object-cover"
               />
             ) : (
@@ -192,7 +195,7 @@ export default function ProductDetail() {
                   }`}
                   aria-label={`View image ${i + 1}`}
                 >
-                  <img src={src} alt="" className="h-full w-full object-cover" />
+                  <img src={src} alt="" loading="lazy" onError={(e) => { (e.currentTarget.parentElement as HTMLElement).style.display = "none"; }} className="h-full w-full object-cover" />
                 </button>
               ))}
             </div>
@@ -385,7 +388,7 @@ export default function ProductDetail() {
 
       {/* Sticky mobile buy bar */}
       {product.stock > 0 && (
-        <div className="fixed inset-x-0 bottom-16 z-40 border-t border-border bg-card/95 px-4 py-2.5 shadow-elevated backdrop-blur lg:hidden" style={{ paddingBottom: "calc(0.625rem + env(safe-area-inset-bottom))" }}>
+        <div className="fixed inset-x-0 bottom-16 z-40 border-t border-border bg-card/95 py-2.5 pl-4 pr-[4.75rem] shadow-elevated backdrop-blur lg:hidden" style={{ paddingBottom: "calc(0.625rem + env(safe-area-inset-bottom))" }}>
           <div className="flex items-center gap-3">
             <div className="min-w-0">
               <p className="truncate text-xs text-muted-foreground">{product.name}</p>
@@ -395,7 +398,7 @@ export default function ProductDetail() {
             </div>
             <button
               onClick={handleAdd}
-              className="flex shrink-0 items-center gap-1.5 rounded-full border-2 border-primary px-4 py-2.5 text-sm font-bold text-primary"
+              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-primary px-4 py-2.5 text-sm font-bold text-primary"
             >
               <ShoppingCart className="h-4 w-4" />
               Add
@@ -409,7 +412,7 @@ export default function ProductDetail() {
                 addToCart(product, qty, selectedSize);
                 navigate("/checkout");
               }}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-gradient-primary px-4 py-2.5 text-sm font-bold text-white shadow-hover"
+              className="flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-primary px-4 py-2.5 text-sm font-bold text-white shadow-hover"
             >
               <Zap className="h-4 w-4" />
               এখনই কিনুন

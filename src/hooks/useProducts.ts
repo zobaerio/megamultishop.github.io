@@ -52,12 +52,22 @@ export function useProductsByReseller(resellerId: string | null) {
 }
 
 async function fetchAllProducts(): Promise<Product[]> {
-  const { data } = await supabase
-    .from("products")
-    .select("*")
-    .order("created_at", { ascending: false })
-    .limit(5000);
-  return (data || []).map(mapDbProduct);
+  // PostgREST caps each response at 1000 rows, so page through with range
+  // until every product is fetched — a single .limit() silently drops the rest.
+  const pageSize = 1000;
+  const rows: any[] = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from("products")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, from + pageSize - 1);
+    if (error || !data || data.length === 0) break;
+    rows.push(...data);
+    if (data.length < pageSize) break;
+  }
+  return rows.map(mapDbProduct);
 }
 
 export function useAllProducts() {
