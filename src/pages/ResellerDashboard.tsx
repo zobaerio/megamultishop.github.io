@@ -12,6 +12,7 @@ const ResellerDateFilter = lazy(() => import("@/components/reseller/ResellerDate
 const ResellerProducts = lazy(() => import("@/components/reseller/ResellerProducts"));
 const ResellerCatalog = lazy(() => import("@/components/reseller/ResellerCatalog"));
 const ResellerCRM = lazy(() => import("@/components/reseller/ResellerCRM"));
+const ResellerOrders = lazy(() => import("@/components/reseller/ResellerOrders"));
 const ShopNameEditor = lazy(() => import("@/components/reseller/ShopNameEditor"));
 const ResellerAISummary = lazy(() => import("@/components/reseller/ResellerAISummary"));
 const ExportReport = lazy(() => import("@/components/reseller/ExportReport"));
@@ -621,6 +622,11 @@ export default function ResellerDashboard() {
         {/* Customer CRM (phase 5) */}
         <Suspense fallback={<ChartFallback />}>
           <ResellerCRM userId={user!.id} />
+        </Suspense>
+
+        {/* Reseller orders (phase 6) */}
+        <Suspense fallback={<ChartFallback />}>
+          <ResellerOrders userId={user!.id} />
         </Suspense>
 
 
