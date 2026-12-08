@@ -16,6 +16,8 @@ import ImportProductDialog from "@/components/import/ImportProductDialog";
 import UniversalImportDialog from "@/components/import/UniversalImportDialog";
 import CouponsTab from "@/components/admin/CouponsTab";
 import ResellerPayoutStats from "@/components/admin/ResellerPayoutStats";
+import InvoiceButton from "@/components/orders/InvoiceButton";
+import { ORDER_STATUSES, ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/lib/orderStatus";
 
 type Tab = "dashboard" | "products" | "orders" | "payments" | "coupons" | "banners" | "resellers" | "notifications" | "reviews";
 
@@ -700,6 +702,45 @@ function ProductsTab() {
 }
 
 /* ── Orders ── */
+function AdminNoteEditor({ order }: { order: any }) {
+  const [note, setNote] = useState(order.admin_note || "");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    setNote(order.admin_note || "");
+  }, [order.id, order.admin_note]);
+  const save = async () => {
+    setSaving(true);
+    const { error } = await supabase
+      .from("orders")
+      // admin_note is newer than the generated DB types
+      .update({ admin_note: note || null } as any)
+      .eq("id", order.id);
+    setSaving(false);
+    if (error) toast.error(error.message);
+    else toast.success("Note saved");
+  };
+  return (
+    <div className="mt-3 border-t border-border pt-3">
+      <p className="mb-1.5 text-xs font-semibold text-muted-foreground">Admin Note (invoice-এ দেখা যাবে)</p>
+      <div className="flex gap-2">
+        <input
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="e.g. Customer requested evening delivery"
+          className="min-w-0 flex-1 rounded border border-input bg-background px-2 py-1.5 text-xs"
+        />
+        <button
+          onClick={save}
+          disabled={saving}
+          className="shrink-0 rounded bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground disabled:opacity-60"
+        >
+          {saving ? "..." : "Save"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function OrdersTab() {
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -740,8 +781,13 @@ function OrdersTab() {
       const o = orders.find((x) => x.id === id);
       const texts: Record<string, string> = {
         confirmed: "আপনার অর্ডারটি কনফার্ম হয়েছে ✅",
+        processing: "আপনার অর্ডারটি প্রসেসিং চলছে 📦",
+        packed: "আপনার অর্ডারটি প্যাক করা হয়েছে 📦 শীঘ্রই পাঠানো হবে।",
         shipped: "আপনার অর্ডারটি পাঠানো হয়েছে 🚚 শীঘ্রই পৌঁছে যাবে।",
+        out_for_delivery: "আপনার অর্ডারটি ডেলিভারির জন্য বেরিয়েছে 🛵 আজই পৌঁছে যাবে।",
         delivered: "আপনার অর্ডারটি ডেলিভারি হয়েছে 🎉 কেনাকাটার জন্য ধন্যবাদ!",
+        returned: "আপনার অর্ডারটি রিটার্ন হিসেবে গ্রহণ করা হয়েছে ↩️",
+        refunded: "আপনার অর্ডারের টাকা ফেরত দেওয়া হয়েছে 💰",
       };
       if (field === "order_status" && o?.phone && texts[value]) {
         const digits = String(o.phone).replace(/\D/g, "");
@@ -766,13 +812,7 @@ function OrdersTab() {
     setLoadingItems(false);
   };
 
-  const statusColors: Record<string, string> = {
-    pending: "bg-warning/10 text-warning",
-    confirmed: "bg-primary/10 text-primary",
-    shipped: "bg-info/10 text-info",
-    delivered: "bg-success/10 text-success",
-    cancelled: "bg-destructive/10 text-destructive",
-  };
+  const statusColors: Record<string, string> = ORDER_STATUS_COLORS;
 
   const filtered = orders.filter((o) => {
     const q = search.toLowerCase();
@@ -794,6 +834,9 @@ function OrdersTab() {
         <button onClick={() => setSelectedOrder(null)} className="flex items-center gap-1 text-sm text-primary hover:underline mb-4">
           <ChevronLeft className="w-4 h-4" /> Back to Orders
         </button>
+        <div className="mb-4">
+          <InvoiceButton order={o} items={orderItems} label="Print Invoice" />
+        </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
           <div className="bg-card border border-border rounded-lg p-4 space-y-3">
@@ -843,7 +886,7 @@ function OrdersTab() {
                 <span className="text-muted-foreground">Order Status</span>
                 <select value={o.order_status} onChange={(e) => updateStatus(o.id, "order_status", e.target.value)}
                   className="px-2 py-1 rounded border border-input bg-background text-xs font-medium">
-                  {["pending", "confirmed", "shipped", "delivered", "cancelled"].map((s) => (<option key={s} value={s}>{s}</option>))}
+                  {ORDER_STATUSES.map((s) => (<option key={s} value={s}>{ORDER_STATUS_LABELS[s]}</option>))}
                 </select>
               </div>
               {o.referral_code && (
@@ -852,6 +895,7 @@ function OrdersTab() {
                   <span className="font-mono text-xs text-accent">{o.referral_code}</span>
                 </div>
               )}
+              <AdminNoteEditor order={o} />
             </div>
           </div>
         </div>
@@ -914,8 +958,8 @@ function OrdersTab() {
         <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
           className="px-3 py-2 rounded-lg border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring">
           <option value="">All Status</option>
-          {["pending", "confirmed", "shipped", "delivered", "cancelled"].map((s) => (
-            <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
+          {ORDER_STATUSES.map((s) => (
+            <option key={s} value={s}>{ORDER_STATUS_LABELS[s]}</option>
           ))}
         </select>
       </div>
@@ -970,7 +1014,7 @@ function OrdersTab() {
                     onChange={(e) => { e.stopPropagation(); updateStatus(o.id, "order_status", e.target.value); }}
                     onClick={(e) => e.stopPropagation()}
                     className="px-2 py-1 rounded border border-input bg-background text-xs">
-                    {["pending", "confirmed", "shipped", "delivered", "cancelled"].map((s) => (<option key={s} value={s}>{s}</option>))}
+                    {ORDER_STATUSES.map((s) => (<option key={s} value={s}>{ORDER_STATUS_LABELS[s]}</option>))}
                   </select>
                 </td>
               </tr>

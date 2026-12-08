@@ -1,29 +1,31 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Loader2, Package, ChevronDown, CheckCircle2 } from "lucide-react";
+import InvoiceButton from "@/components/orders/InvoiceButton";
+import { ORDER_STATUS_COLORS, ORDER_STATUS_LABELS } from "@/lib/orderStatus";
 
 const STEPS = [
   { key: "pending", label: "অর্ডার হয়েছে" },
   { key: "confirmed", label: "কনফার্মড" },
+  { key: "processing", label: "প্রসেসিং" },
+  { key: "packed", label: "প্যাকড" },
   { key: "shipped", label: "শিপড" },
+  { key: "out_for_delivery", label: "ডেলিভারির পথে" },
   { key: "delivered", label: "ডেলিভারড" },
 ];
 
-const STATUS_TONE: Record<string, string> = {
-  pending: "bg-warning/10 text-warning",
-  confirmed: "bg-primary/10 text-primary",
-  shipped: "bg-info/10 text-info",
-  delivered: "bg-success/10 text-success",
-  cancelled: "bg-destructive/10 text-destructive",
-};
+const STATUS_TONE: Record<string, string> = ORDER_STATUS_COLORS;
 
 function Timeline({ status }: { status: string }) {
-  if (status === "cancelled") {
+  if (status === "cancelled" || status === "returned" || status === "refunded") {
     return (
-      <p className="text-sm text-destructive font-medium">এই অর্ডারটি বাতিল করা হয়েছে।</p>
+      <p className="text-sm text-destructive font-medium">
+        এই অর্ডারটি {ORDER_STATUS_LABELS[status] || status} হয়েছে।
+      </p>
     );
   }
-  const current = Math.max(0, STEPS.findIndex((s) => s.key === status));
+  const effective = status === "completed" ? "delivered" : status;
+  const current = Math.max(0, STEPS.findIndex((s) => s.key === effective));
   return (
     <ol className="space-y-3">
       {STEPS.map((step, i) => {
@@ -110,7 +112,7 @@ export default function DashboardOrders({ userId }: { userId: string }) {
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
               <span className={`px-2 py-1 rounded-full text-[11px] font-medium ${STATUS_TONE[order.order_status] || "bg-muted"}`}>
-                {order.order_status}
+                {ORDER_STATUS_LABELS[order.order_status] || order.order_status}
               </span>
               <ChevronDown
                 className={`w-4 h-4 text-muted-foreground transition-transform ${expanded === order.id ? "rotate-180" : ""}`}
@@ -161,6 +163,10 @@ export default function DashboardOrders({ userId }: { userId: string }) {
                   <p className="font-semibold text-foreground">মোট: ৳{Number(order.total).toLocaleString("en-US")}</p>
                 </div>
               </section>
+
+              <div className="flex flex-wrap gap-2">
+                <InvoiceButton order={order} items={items[order.id]} label="Invoice ডাউনলোড / প্রিন্ট" />
+              </div>
             </div>
           )}
         </div>

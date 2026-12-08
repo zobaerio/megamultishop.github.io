@@ -4,7 +4,9 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   Search,
   Package,
+  PackageCheck,
   Truck,
+  Navigation,
   CheckCircle,
   Clock,
   XCircle,
@@ -16,6 +18,8 @@ import {
   ExternalLink,
 } from "lucide-react";
 import BackButton from "@/components/ui/BackButton";
+import InvoiceButton from "@/components/orders/InvoiceButton";
+import { ORDER_STATUS_LABELS } from "@/lib/orderStatus";
 import {
   MIN_SEARCH_CHARS,
   SUGGESTION_LIMIT,
@@ -29,7 +33,10 @@ import {
 const STATUS_STEPS = [
   { key: "pending", label: "Order Placed", icon: Clock },
   { key: "confirmed", label: "Confirmed", icon: CheckCircle },
+  { key: "processing", label: "Processing", icon: Package },
+  { key: "packed", label: "Packed", icon: PackageCheck },
   { key: "shipped", label: "Shipped", icon: Truck },
+  { key: "out_for_delivery", label: "Out for Delivery", icon: Navigation },
   { key: "delivered", label: "Delivered", icon: Package },
 ];
 
@@ -192,8 +199,12 @@ export default function TrackOrder() {
     }
   };
 
-  const currentStep = order ? STATUS_STEPS.findIndex((s) => s.key === order.order_status) : -1;
+  const effectiveStatus = order?.order_status === "completed" ? "delivered" : order?.order_status;
+  const currentStep = order ? STATUS_STEPS.findIndex((s) => s.key === effectiveStatus) : -1;
   const isCancelled = order?.order_status === "cancelled";
+  const isReturned = order?.order_status === "returned";
+  const isRefunded = order?.order_status === "refunded";
+  const isTerminalBad = isCancelled || isReturned || isRefunded;
 
   const whatsappShareUrl = useMemo(() => {
     if (!order) return "";
@@ -307,14 +318,17 @@ export default function TrackOrder() {
                   })}
                 </p>
               </div>
-              <a
-                href={whatsappShareUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-success text-success-foreground text-sm font-medium hover:opacity-90 transition-opacity"
-              >
-                <Share2 className="w-4 h-4" /> Share on WhatsApp
-              </a>
+              <div className="flex flex-wrap items-center gap-2">
+                <InvoiceButton order={order} items={items} label="Invoice / Print" />
+                <a
+                  href={whatsappShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-success text-success-foreground text-sm font-medium hover:opacity-90 transition-opacity"
+                >
+                  <Share2 className="w-4 h-4" /> Share on WhatsApp
+                </a>
+              </div>
             </div>
           </section>
 
@@ -323,17 +337,24 @@ export default function TrackOrder() {
             <h2 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2">
               <Truck className="w-4 h-4 text-primary" /> Delivery Status
             </h2>
-            {isCancelled ? (
+            {isTerminalBad ? (
               <div className="text-center py-4">
                 <XCircle className="w-12 h-12 mx-auto mb-2 text-destructive" />
-                <p className="font-bold text-destructive">Order Cancelled</p>
+                <p className="font-bold text-destructive">
+                  Order {ORDER_STATUS_LABELS[order.order_status] || order.order_status}
+                </p>
+                {isRefunded && (
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    আপনার টাকা ফেরত দেওয়া হয়েছে। কোনো সমস্যা থাকলে আমাদের সাথে যোগাযোগ করুন।
+                  </p>
+                )}
               </div>
             ) : (
-              <div className="flex items-center justify-between relative">
+              <div className="flex items-start justify-between relative">
                 <div className="absolute top-5 left-8 right-8 h-0.5 bg-border" />
                 <div
                   className="absolute top-5 left-8 h-0.5 bg-primary transition-all"
-                  style={{ width: `${Math.max(0, currentStep) * 33.33}%` }}
+                  style={{ width: `${(Math.max(0, currentStep) / (STATUS_STEPS.length - 1)) * 100}%` }}
                 />
                 {STATUS_STEPS.map((step, i) => {
                   const isActive = i <= currentStep;
