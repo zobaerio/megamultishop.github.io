@@ -9,6 +9,7 @@ import ProductCard from "@/components/product/ProductCard";
 import AllProductsSection from "@/components/home/AllProductsSection";
 import FlashSaleCountdown from "@/components/home/FlashSaleCountdown";
 import DiscoverySections, { RecentlyViewedRail } from "@/components/home/DiscoverySections";
+import BundlesSection from "@/components/home/BundlesSection";
 import NewsletterSignup from "@/components/home/NewsletterSignup";
 import {
   Truck,
@@ -138,6 +139,9 @@ const Index = () => {
       </section>
 
       <DiscoverySections />
+
+      {/* Bundle offers (step 11 — renders nothing when none are active) */}
+      <BundlesSection />
 
       {/* All Products */}
       <AllProductsSection />

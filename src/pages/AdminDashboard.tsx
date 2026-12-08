@@ -8,13 +8,14 @@ import {
   Package, ShoppingCart, Users, DollarSign, LogOut, Image,
   UserCheck, Plus, Pencil, Trash2, X, Check, XCircle, Bell,
   ChevronLeft, Upload, Search, CheckSquare, Square,
-  Loader2, MessageSquare, ExternalLink, CreditCard, Ticket, Boxes, LifeBuoy, BarChart3, Tag
+  Loader2, MessageSquare, ExternalLink, CreditCard, Ticket, Boxes, LifeBuoy, BarChart3, Tag, Megaphone
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import BackButton from "@/components/ui/BackButton";
 import ImportProductDialog from "@/components/import/ImportProductDialog";
 import UniversalImportDialog from "@/components/import/UniversalImportDialog";
 import CouponsTab from "@/components/admin/CouponsTab";
+import MarketingTab from "@/components/admin/MarketingTab";
 import InventoryTab from "@/components/admin/InventoryTab";
 import AnalyticsTab from "@/components/admin/AnalyticsTab";
 import ReviewsModerationTab from "@/components/admin/ReviewsModerationTab";
@@ -32,7 +33,7 @@ import ResellerPayoutStats from "@/components/admin/ResellerPayoutStats";
 import InvoiceButton from "@/components/orders/InvoiceButton";
 import { ORDER_STATUSES, ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/lib/orderStatus";
 
-type Tab = "dashboard" | "analytics" | "products" | "inventory" | "orders" | "payments" | "coupons" | "brands" | "banners" | "resellers" | "notifications" | "reviews" | "support";
+type Tab = "dashboard" | "analytics" | "products" | "inventory" | "orders" | "payments" | "coupons" | "marketing" | "brands" | "banners" | "resellers" | "notifications" | "reviews" | "support";
 
 
 export default function AdminDashboard() {
@@ -73,6 +74,7 @@ export default function AdminDashboard() {
     { id: "orders" as Tab, label: "Orders", icon: ShoppingCart },
     { id: "payments" as Tab, label: "Payments", icon: CreditCard },
     { id: "coupons" as Tab, label: "Coupons", icon: Ticket },
+    { id: "marketing" as Tab, label: "Marketing", icon: Megaphone },
     { id: "brands" as Tab, label: "Brands", icon: Tag },
 
     { id: "banners" as Tab, label: "Banners", icon: Image },
@@ -126,6 +128,7 @@ export default function AdminDashboard() {
           {activeTab === "orders" && <OrdersTab />}
           {activeTab === "payments" && <PaymentsTab />}
           {activeTab === "coupons" && <CouponsTab />}
+          {activeTab === "marketing" && <MarketingTab />}
           {activeTab === "brands" && <BrandsTab />}
 
           {activeTab === "banners" && <BannersTab />}

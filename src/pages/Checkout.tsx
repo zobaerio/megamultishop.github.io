@@ -6,6 +6,15 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import BackButton from "@/components/ui/BackButton";
 import { getWhatsAppNumber, getPaymentSettings, type PaymentSettings } from "@/lib/siteSettings";
+import {
+  ACTIVE_BUNDLE_KEY,
+  fetchActiveBundles,
+  fetchBundleDiscount,
+  fetchLoyaltyBalance,
+  fetchLoyaltyConfig,
+  fetchLoyaltyQuote,
+  type LoyaltyConfig,
+} from "@/lib/marketing";
 
 type City = "dhaka" | "outside-dhaka";
 type PaymentMethod = "bkash" | "nagad" | "bank" | "cod";
@@ -52,8 +61,21 @@ export default function Checkout() {
   const [submitting, setSubmitting] = useState(false);
   const [proof, setProof] = useState<string | null>(null);
   const [couponInput, setCouponInput] = useState("");
-  const [coupon, setCoupon] = useState<{ code: string; amount: number } | null>(null);
+  const [coupon, setCoupon] = useState<{ code: string; amount: number; deliveryDiscount: number; kind: string } | null>(null);
   const [couponLoading, setCouponLoading] = useState(false);
+  // Step 11: bundle offer selected on the homepage (id kept in
+  // localStorage); the discount itself is quoted server-side.
+  const [bundleId, setBundleId] = useState<string | null>(null);
+  const [bundleName, setBundleName] = useState("");
+  const [bundleDiscount, setBundleDiscount] = useState(0);
+  // Step 11: loyalty redemption. The points the customer asks to use
+  // are re-clamped server-side at order insert — this state is only
+  // the quote shown in the summary.
+  const [loyaltyConfig, setLoyaltyConfig] = useState<LoyaltyConfig | null>(null);
+  const [loyaltyBalance, setLoyaltyBalance] = useState<number | null>(null);
+  const [loyaltyInput, setLoyaltyInput] = useState("");
+  const [loyalty, setLoyalty] = useState<{ points: number; discount: number } | null>(null);
+  const [loyaltyLoading, setLoyaltyLoading] = useState(false);
 
   // Capture referral code from URL or localStorage
   const [referralCode, setReferralCode] = useState("");
@@ -70,24 +92,127 @@ export default function Checkout() {
     getPaymentSettings().then(setPaySettings);
   }, []);
 
+  // Step 11: pick up a bundle chosen on the homepage.
+  useEffect(() => {
+    try {
+      const id = localStorage.getItem(ACTIVE_BUNDLE_KEY);
+      if (id) {
+        setBundleId(id);
+        fetchActiveBundles().then((all) => {
+          const found = all.find((b) => b.id === id);
+          if (found) setBundleName(found.name);
+        });
+      }
+    } catch { /* ignore */ }
+  }, []);
+
+  // Step 11: quote the bundle discount from the server whenever the
+  // cart changes; 0 (silently) when the set is incomplete.
+  useEffect(() => {
+    if (!bundleId) { setBundleDiscount(0); return; }
+    let alive = true;
+    fetchBundleDiscount(bundleId, items.map((i) => ({ productId: i.product.id, quantity: i.quantity })))
+      .then((d) => { if (alive) setBundleDiscount(d); });
+    return () => { alive = false; };
+  }, [bundleId, items]);
+
+  // Step 11: loyalty config + balance for signed-in customers.
+  useEffect(() => {
+    if (!user) { setLoyaltyBalance(null); setLoyaltyConfig(null); return; }
+    fetchLoyaltyConfig().then(setLoyaltyConfig);
+    fetchLoyaltyBalance(user.id).then(setLoyaltyBalance);
+  }, [user]);
+
   const deliveryCharge = city === "dhaka" ? 100 : 150;
-  const discount = coupon && subtotal >= 0 ? coupon.amount : 0;
-  const total = subtotal - discount + deliveryCharge;
+  // orders.discount stays coupon-only (P9 funding semantics); bundle
+  // and loyalty discounts live in their own order columns.
+  const discount = coupon ? coupon.amount : 0;
+  const deliveryDiscount = coupon ? coupon.deliveryDiscount : 0;
+  const loyaltyDiscount = loyalty ? loyalty.discount : 0;
+  const total = Math.max(
+    0,
+    subtotal - discount - bundleDiscount - loyaltyDiscount + (deliveryCharge - deliveryDiscount)
+  );
 
   const applyCoupon = async () => {
     const code = couponInput.trim();
     if (!code) return;
     setCouponLoading(true);
-    const { data, error } = await supabase.rpc("validate_coupon" as any, { _code: code, _subtotal: subtotal } as any);
-    setCouponLoading(false);
-    if (error) {
-      const m = error.message.match(/min_order:(\d+)/);
+    // Step 11: validate_coupon_v2 prices every type (percent/fixed
+    // exactly like the original RPC, plus bogo from the cart lines
+    // and free_shipping against the delivery charge).
+    const { data, error } = await (supabase as any).rpc("validate_coupon_v2", {
+      _code: code,
+      _subtotal: subtotal,
+      _delivery_charge: deliveryCharge,
+      _items: items.map((i) => ({
+        product_id: i.product.id,
+        category: i.product.category,
+        unit_price: i.product.discountPrice || i.product.price,
+        quantity: i.quantity,
+      })),
+    });
+    if (!error && data) {
+      setCouponLoading(false);
+      const amount = Number(data.discount) || 0;
+      const dDisc = Number(data.delivery_discount) || 0;
+      if (amount <= 0 && dDisc <= 0) {
+        toast.error("এই কুপনে এই কার্টে কোনো ছাড় প্রযোজ্য নয়");
+        setCoupon(null);
+        return;
+      }
+      setCoupon({ code: code.toUpperCase(), amount, deliveryDiscount: dDisc, kind: String(data.kind || "") });
+      toast.success(
+        dDisc > 0 ? "কুপন প্রয়োগ হয়েছে — ডেলিভারি ফ্রি!" : `কুপন প্রয়োগ হয়েছে — ৳${amount} ছাড়!`
+      );
+      return;
+    }
+    // Fallback: the marketing migration is not live yet — use the
+    // original validator (percent/fixed only), exactly as before.
+    const msg = (error as any)?.message || "";
+    const v2Missing = msg.includes("validate_coupon_v2") || (error as any)?.code === "PGRST202";
+    if (!v2Missing) {
+      setCouponLoading(false);
+      const m = msg.match(/min_order:(\d+)/);
       toast.error(m ? `এই কুপনের জন্য কমপক্ষে ৳${m[1]} কেনাকাটা করতে হবে` : "কুপন কোডটি সঠিক নয় বা মেয়াদ শেষ");
       setCoupon(null);
       return;
     }
-    setCoupon({ code: code.toUpperCase(), amount: Number(data) });
-    toast.success(`কুপন প্রয়োগ হয়েছে — ৳${Number(data)} ছাড়!`);
+    const { data: legacy, error: legacyError } = await supabase.rpc("validate_coupon" as any, { _code: code, _subtotal: subtotal } as any);
+    setCouponLoading(false);
+    if (legacyError) {
+      const m = legacyError.message.match(/min_order:(\d+)/);
+      toast.error(m ? `এই কুপনের জন্য কমপক্ষে ৳${m[1]} কেনাকাটা করতে হবে` : "কুপন কোডটি সঠিক নয় বা মেয়াদ শেষ");
+      setCoupon(null);
+      return;
+    }
+    setCoupon({ code: code.toUpperCase(), amount: Number(legacy), deliveryDiscount: 0, kind: "" });
+    toast.success(`কুপন প্রয়োগ হয়েছে — ৳${Number(legacy)} ছাড়!`);
+  };
+
+  const applyLoyalty = async () => {
+    const points = Math.floor(Number(loyaltyInput));
+    if (!(points > 0)) return toast.error("কত পয়েন্ট ব্যবহার করবেন লিখুন");
+    setLoyaltyLoading(true);
+    const quote = await fetchLoyaltyQuote(points);
+    setLoyaltyLoading(false);
+    if (!quote) return toast.error("পয়েন্ট এখন ব্যবহার করা যাচ্ছে না");
+    if (quote.points <= 0) {
+      return toast.error(
+        quote.balance < quote.minPoints
+          ? `পয়েন্ট ব্যবহার করতে কমপক্ষে ${quote.minPoints} পয়েন্ট লাগবে — আপনার আছে ${quote.balance}`
+          : "এই পরিমাণ পয়েন্ট ব্যবহার করা যাবে না"
+      );
+    }
+    setLoyalty({ points: quote.points, discount: quote.discount });
+    toast.success(`${quote.points} পয়েন্ট প্রয়োগ হয়েছে — ৳${quote.discount} ছাড়!`);
+  };
+
+  const removeBundle = () => {
+    try { localStorage.removeItem(ACTIVE_BUNDLE_KEY); } catch { /* ignore */ }
+    setBundleId(null);
+    setBundleName("");
+    setBundleDiscount(0);
   };
   const isPrepaid = paymentMethod !== "cod";
 
@@ -165,7 +290,15 @@ export default function Checkout() {
           // by migration 20261208250000) — the commission trigger counts
           // reseller-coupon usage and funds it from the reseller's margin.
           coupon_code: coupon?.code || null,
-          delivery_charge: deliveryCharge,
+          // Step 11: bundle + loyalty discounts in their own columns.
+          // loyalty_* are re-clamped server-side by the
+          // trg_clamp_loyalty_redemption trigger — the values sent
+          // here are the customer's request, never the final word.
+          bundle_id: bundleDiscount > 0 ? bundleId : null,
+          bundle_discount: bundleDiscount > 0 ? bundleDiscount : 0,
+          loyalty_points_redeemed: loyalty ? loyalty.points : 0,
+          loyalty_discount: loyalty ? loyalty.discount : 0,
+          delivery_charge: deliveryCharge - deliveryDiscount,
           total,
           user_id: user?.id || null,
           referral_code: referralCode || null,
@@ -194,6 +327,8 @@ export default function Checkout() {
 
       // Clear referral after successful order
       localStorage.removeItem("mms_ref");
+      // Step 11: the bundle was consumed by this order.
+      try { localStorage.removeItem(ACTIVE_BUNDLE_KEY); } catch { /* ignore */ }
 
       const origin = typeof window !== "undefined" ? window.location.origin : "";
       const orderItemsText = items
@@ -222,7 +357,9 @@ export default function Checkout() {
         `\n📦 *Order Items:*\n${orderItemsText}\n\n` +
         `💰 Subtotal: ৳${subtotal}\n` +
         (discount > 0 ? `🎟️ Coupon ${coupon?.code}: -৳${discount}\n` : "") +
-        `🚚 Delivery: ৳${deliveryCharge}\n` +
+        (bundleDiscount > 0 ? `📦 Bundle${bundleName ? ` (${bundleName})` : ""}: -৳${bundleDiscount}\n` : "") +
+        (loyaltyDiscount > 0 ? `🪙 Loyalty points (${loyalty?.points}): -৳${loyaltyDiscount}\n` : "") +
+        `🚚 Delivery: ৳${deliveryCharge - deliveryDiscount}${deliveryDiscount > 0 ? " (ফ্রি ডেলিভারি কুপন)" : ""}\n` +
         `✅ *Total: ৳${total}*`;
 
       const encodedMsg = encodeURIComponent(message);
@@ -379,6 +516,41 @@ export default function Checkout() {
                 </button>
               )}
             </div>
+            {bundleId && (
+              <div className="mb-4 rounded-lg border border-border bg-muted/30 px-3 py-2.5 text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-foreground">📦 বান্ডল{bundleName ? `: ${bundleName}` : ""}</span>
+                  <button type="button" onClick={removeBundle} className="text-xs text-muted-foreground underline">সরান</button>
+                </div>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {bundleDiscount > 0
+                    ? `বান্ডল মূল্য প্রযোজ্য — ৳${bundleDiscount} ছাড় পেয়েছেন`
+                    : "কার্টে বান্ডলের সব পণ্য থাকলেই বান্ডল মূল্য প্রযোজ্য হবে"}
+                </p>
+              </div>
+            )}
+            {user && loyaltyConfig?.enabled && loyaltyBalance !== null && loyaltyBalance > 0 && (
+              <div className="mb-4">
+                <p className="mb-1.5 text-xs text-muted-foreground">
+                  🪙 আপনার লয়্যালটি পয়েন্ট: <strong className="text-foreground">{loyaltyBalance}</strong>
+                  {loyaltyConfig && ` (প্রতি পয়েন্ট ৳${loyaltyConfig.pointValueTaka} ছাড়)`}
+                </p>
+                <div className="flex gap-2">
+                  <input type="number" min="0" value={loyaltyInput} onChange={(e) => setLoyaltyInput(e.target.value)}
+                    placeholder="কত পয়েন্ট ব্যবহার করবেন" maxLength={10}
+                    className="flex-1 px-3 py-2 rounded-lg border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+                  {loyalty ? (
+                    <button type="button" onClick={() => { setLoyalty(null); setLoyaltyInput(""); }}
+                      className="px-3 py-2 rounded-lg border border-border text-sm font-medium">বাতিল</button>
+                  ) : (
+                    <button type="button" onClick={applyLoyalty} disabled={loyaltyLoading}
+                      className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-bold disabled:opacity-50">
+                      {loyaltyLoading ? "..." : "ব্যবহার"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
             <div className="border-t border-border pt-3 space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Subtotal</span><span>৳{subtotal}</span>
@@ -388,8 +560,22 @@ export default function Checkout() {
                   <span>Coupon ({coupon?.code})</span><span>-৳{discount}</span>
                 </div>
               )}
+              {bundleDiscount > 0 && (
+                <div className="flex justify-between text-primary font-medium">
+                  <span>Bundle{bundleName ? ` (${bundleName})` : ""}</span><span>-৳{bundleDiscount}</span>
+                </div>
+              )}
+              {loyaltyDiscount > 0 && (
+                <div className="flex justify-between text-primary font-medium">
+                  <span>Loyalty Points ({loyalty?.points})</span><span>-৳{loyaltyDiscount}</span>
+                </div>
+              )}
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Delivery</span><span>৳{deliveryCharge}</span>
+                <span className="text-muted-foreground">Delivery</span>
+                <span>
+                  {deliveryDiscount > 0 && <span className="mr-1.5 text-muted-foreground line-through">৳{deliveryCharge}</span>}
+                  ৳{deliveryCharge - deliveryDiscount}
+                </span>
               </div>
               <div className="border-t border-border pt-2 flex justify-between font-bold text-lg">
                 <span>Total</span><span className="text-primary">৳{total}</span>
