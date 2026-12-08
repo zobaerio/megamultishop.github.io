@@ -106,7 +106,7 @@ export default function ProductDetail() {
       `${product.name} — ৳${priceForSeo}. ${product.category.replace("-", " ")} at Mega Multi Shop. Fast delivery across Bangladesh with Cash on Delivery.`).slice(0, 160);
 
   return (
-    <div className="container py-6">
+    <div className="container overflow-x-clip py-6 pb-28 lg:pb-10">
       <SEO
         title={product.name}
         description={seoDesc}
@@ -143,14 +143,14 @@ export default function ProductDetail() {
         }}
       />
       <BackButton />
-      <div className="flex items-center gap-2 text-sm text-muted-foreground mb-4">
-        <Link to="/" className="hover:text-primary"><ChevronLeft className="w-4 h-4 inline" /> Home</Link>
-        <span>/</span>
-        <Link to={`/products?category=${product.category}`} className="hover:text-primary capitalize">
-          {product.category.replace("-", " ")}
+      <div className="mb-4 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs text-muted-foreground sm:gap-2 sm:text-sm">
+        <Link to="/" className="flex shrink-0 items-center hover:text-primary"><ChevronLeft className="inline h-4 w-4" /> Home</Link>
+        <span className="shrink-0">/</span>
+        <Link to={`/products?category=${product.category}`} className="min-w-0 truncate capitalize hover:text-primary">
+          {product.category.replace(/-/g, " ")}
         </Link>
-        <span>/</span>
-        <span className="text-foreground truncate max-w-[200px]">{product.name}</span>
+        <span className="shrink-0">/</span>
+        <span className="min-w-0 truncate text-foreground">{product.name}</span>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2 md:gap-8">
@@ -161,9 +161,6 @@ export default function ProductDetail() {
                 key={selectedImage}
                 src={product.images[selectedImage]}
                 alt={product.name}
-                onError={() => {
-                  if (selectedImage < (product.images?.length ?? 0) - 1) setSelectedImage(selectedImage + 1);
-                }}
                 className="h-full w-full animate-fade-in-up object-cover"
               />
             ) : (
@@ -195,7 +192,7 @@ export default function ProductDetail() {
                   }`}
                   aria-label={`View image ${i + 1}`}
                 >
-                  <img src={src} alt="" loading="lazy" onError={(e) => { (e.currentTarget.parentElement as HTMLElement).style.display = "none"; }} className="h-full w-full object-cover" />
+                  <img src={src} alt="" className="h-full w-full object-cover" />
                 </button>
               ))}
             </div>
@@ -292,7 +289,7 @@ export default function ProductDetail() {
             <p className="mt-1 text-xs text-muted-foreground">সেরা দাম • ক্যাশ অন ডেলিভারি উপলব্ধ</p>
           </div>
 
-          <p className="text-sm text-muted-foreground mb-4">{product.description}</p>
+          <p className="mb-4 whitespace-pre-line break-words text-sm text-muted-foreground [overflow-wrap:anywhere]">{product.description}</p>
 
           {isExternal && (
             <div className="mb-4 flex items-center gap-2">
@@ -331,8 +328,8 @@ export default function ProductDetail() {
           )}
 
           {product.stock > 0 && (
-            <div className="flex items-center gap-4 mb-6">
-              <div className="flex items-center border border-border rounded-lg">
+            <div className="mb-6 flex flex-wrap items-center gap-3">
+              <div className="flex shrink-0 items-center border border-border rounded-lg">
                 <button onClick={() => setQty(Math.max(1, qty - 1))} className="p-2 hover:bg-muted transition-colors">
                   <Minus className="w-4 h-4" />
                 </button>
@@ -343,7 +340,7 @@ export default function ProductDetail() {
               </div>
               <button
                 onClick={handleAdd}
-                className="flex flex-1 items-center justify-center gap-2 rounded-full border-2 border-primary px-4 py-3 text-sm font-bold text-primary transition-colors hover:bg-primary/10"
+                className="flex min-w-[8rem] flex-1 items-center justify-center gap-2 rounded-full border-2 border-primary px-4 py-3 text-sm font-bold text-primary transition-colors hover:bg-primary/10"
               >
                 <ShoppingCart className="w-5 h-5" />
                 Add to Cart
@@ -357,7 +354,7 @@ export default function ProductDetail() {
                   addToCart(product, qty, selectedSize);
                   navigate("/checkout");
                 }}
-                className="flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-primary px-4 py-3 text-sm font-bold text-white shadow-hover transition-opacity hover:opacity-90"
+                className="flex min-w-[8rem] flex-1 items-center justify-center gap-2 rounded-full bg-gradient-primary px-4 py-3 text-sm font-bold text-white shadow-hover transition-opacity hover:opacity-90"
               >
                 ⚡ এখনই কিনুন
               </button>
@@ -388,7 +385,7 @@ export default function ProductDetail() {
 
       {/* Sticky mobile buy bar */}
       {product.stock > 0 && (
-        <div className="fixed inset-x-0 bottom-16 z-40 border-t border-border bg-card/95 py-2.5 pl-4 pr-[4.75rem] shadow-elevated backdrop-blur lg:hidden" style={{ paddingBottom: "calc(0.625rem + env(safe-area-inset-bottom))" }}>
+        <div className="fixed inset-x-0 bottom-16 z-40 border-t border-border bg-card/95 px-4 py-2.5 shadow-elevated backdrop-blur lg:hidden" style={{ paddingBottom: "calc(0.625rem + env(safe-area-inset-bottom))" }}>
           <div className="flex items-center gap-3">
             <div className="min-w-0">
               <p className="truncate text-xs text-muted-foreground">{product.name}</p>
@@ -540,7 +537,7 @@ function ReviewsSection({ productId }: { productId: string }) {
       </div>
 
       {/* Submit Review Form */}
-      <div className="bg-card border border-border rounded-lg p-4 mb-4">
+      <div className="bg-card border border-border rounded-lg p-4 mb-4 w-full">
         <p className="text-sm font-medium text-foreground mb-2">Rate this product</p>
         <div className="flex items-center gap-1 mb-3">
           {Array.from({ length: 5 }).map((_, i) => (
@@ -587,7 +584,7 @@ function ReviewsSection({ productId }: { productId: string }) {
               } catch { toast.error("ছবি পড়া যায়নি"); }
               e.target.value = "";
             }}
-            className="text-xs"
+            className="max-w-full text-xs"
           />
           {images.length > 0 && (
             <div className="flex gap-2 mt-2">

@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { useState } from "react";
 import { ShoppingCart, Star, Heart, Package, ExternalLink } from "lucide-react";
 import { Product } from "@/types";
 import { useCart } from "@/context/CartContext";
@@ -20,7 +19,6 @@ const isNew = (createdAt: string) => {
 
 export default function ProductCard({ product, isWishlisted, onToggleWishlist }: ProductCardProps) {
   const { addToCart } = useCart();
-  const [imgError, setImgError] = useState(false);
   const discount = product.discountPrice
     ? Math.round(((product.price - product.discountPrice) / product.price) * 100)
     : 0;
@@ -50,12 +48,11 @@ export default function ProductCard({ product, isWishlisted, onToggleWishlist }:
       className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-hover"
     >
       <div className="relative aspect-square overflow-hidden bg-muted">
-        {product.images && product.images.length > 0 && product.images[0] && !imgError ? (
+        {product.images && product.images.length > 0 && product.images[0] ? (
           <img
             src={product.images[0]}
             alt={product.name}
             loading="lazy"
-            onError={() => setImgError(true)}
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
           />
         ) : (
@@ -84,11 +81,6 @@ export default function ProductCard({ product, isWishlisted, onToggleWishlist }:
           >
             <Heart className={`h-3.5 w-3.5 ${isWishlisted ? "fill-destructive text-destructive" : "text-muted-foreground"}`} />
           </button>
-        )}
-        {product.sizes && product.sizes.length > 0 && (
-          <span className="absolute bottom-2 left-2 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
-            {product.sizes.join(" · ")}
-          </span>
         )}
         {isExternal && (
           <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold text-accent-foreground backdrop-blur">
@@ -145,17 +137,17 @@ export default function ProductCard({ product, isWishlisted, onToggleWishlist }:
           <div className="min-w-0">
             {product.discountPrice ? (
               <div className="flex flex-wrap items-baseline gap-x-1.5">
-                <span className="text-[15px] font-extrabold text-primary sm:text-base">৳{product.discountPrice.toLocaleString("en-IN")}</span>
-                <span className="text-[11px] text-muted-foreground line-through sm:text-xs">৳{product.price.toLocaleString("en-IN")}</span>
+                <span className="text-base font-extrabold text-primary">৳{product.discountPrice.toLocaleString("en-IN")}</span>
+                <span className="text-xs text-muted-foreground line-through">৳{product.price.toLocaleString("en-IN")}</span>
               </div>
             ) : (
-              <span className="text-[15px] font-extrabold text-foreground sm:text-base">৳{price.toLocaleString("en-IN")}</span>
+              <span className="text-base font-extrabold text-foreground">৳{price.toLocaleString("en-IN")}</span>
             )}
           </div>
           {product.stock > 0 && (
             <button
               onClick={handleAddToCart}
-              className="shrink-0 rounded-full bg-gradient-primary p-1.5 text-white shadow-hover transition-all hover:scale-110 active:scale-95 md:hidden"
+              className="shrink-0 rounded-full bg-gradient-primary p-2 text-white shadow-hover transition-all hover:scale-110 active:scale-95 md:hidden"
               aria-label="Add to cart"
             >
               <ShoppingCart className="h-4 w-4" />
