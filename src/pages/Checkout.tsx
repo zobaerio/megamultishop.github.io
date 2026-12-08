@@ -161,6 +161,10 @@ export default function Checkout() {
           payment_proof: isPrepaid ? proof : null,
           subtotal,
           discount,
+          // P9: record WHICH coupon produced the discount (column added
+          // by migration 20261208250000) — the commission trigger counts
+          // reseller-coupon usage and funds it from the reseller's margin.
+          coupon_code: coupon?.code || null,
           delivery_charge: deliveryCharge,
           total,
           user_id: user?.id || null,
