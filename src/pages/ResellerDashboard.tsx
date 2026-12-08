@@ -13,6 +13,7 @@ const ResellerProducts = lazy(() => import("@/components/reseller/ResellerProduc
 const ResellerCatalog = lazy(() => import("@/components/reseller/ResellerCatalog"));
 const ResellerCRM = lazy(() => import("@/components/reseller/ResellerCRM"));
 const ResellerOrders = lazy(() => import("@/components/reseller/ResellerOrders"));
+const WalletLedger = lazy(() => import("@/components/reseller/WalletLedger"));
 const ShopNameEditor = lazy(() => import("@/components/reseller/ShopNameEditor"));
 const ResellerAISummary = lazy(() => import("@/components/reseller/ResellerAISummary"));
 const ExportReport = lazy(() => import("@/components/reseller/ExportReport"));
@@ -61,6 +62,7 @@ export default function ResellerDashboard() {
   const [commissions, setCommissions] = useState<any[]>([]);
   const [credits, setCredits] = useState<any[]>([]);
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
+  const [walletTxns, setWalletTxns] = useState<any[]>([]);
   const [salesDetails, setSalesDetails] = useState<SalesDetail[]>([]);
   const [referralOrders, setReferralOrders] = useState<ReferralOrder[]>([]);
   const [dateRange, setDateRange] = useState<DateRangeSelection>({ preset: "all", from: "", to: "" });
@@ -140,17 +142,22 @@ export default function ResellerDashboard() {
     const refCode = user.id.slice(0, 8);
     
     (async () => {
-      const [{ data: c }, { data: w }, { data: cr }, { data: orders }] = await Promise.all([
+      const [{ data: c }, { data: w }, { data: cr }, { data: orders }, { data: wt }] = await Promise.all([
         supabase.from("reseller_commissions").select("*").eq("reseller_id", user.id).order("created_at", { ascending: false }),
         supabase.from("reseller_withdrawals").select("*").eq("reseller_id", user.id).order("requested_at", { ascending: false }),
         supabase.from("reseller_credits").select("*").eq("reseller_id", user.id).order("created_at", { ascending: false }),
         supabase.from("orders").select("id, created_at, total, order_status").eq("referral_code", refCode),
+        // P7 wallet ledger. Table may not exist yet (migration pending) —
+        // the query then returns data: null and the wallet simply shows
+        // an empty ledger instead of crashing.
+        (supabase as any).from("reseller_wallet_transactions").select("*").eq("reseller_id", user.id).order("created_at", { ascending: false }).limit(100),
       ]);
 
       const commissionTotal = c ? c.reduce((s: number, x: any) => s + Number(x.commission_amount), 0) : 0;
       const creditTotal = cr ? cr.reduce((s: number, x: any) => s + Number(x.amount), 0) : 0;
       if (c) setCommissions(c);
       if (cr) setCredits(cr);
+      if (wt) setWalletTxns(wt);
       setTotalEarned(commissionTotal + creditTotal);
       if (w) setWithdrawals(w);
       
@@ -277,7 +284,14 @@ export default function ResellerDashboard() {
 
   const totalWithdrawnPaid = withdrawals.filter((w) => w.status === "paid").reduce((s: number, w: any) => s + Number(w.amount), 0);
   const totalWithdrawnPending = withdrawals.filter((w) => w.status === "pending" || w.status === "approved").reduce((s: number, w: any) => s + Number(w.amount), 0);
-  const availableBalance = totalEarned - totalWithdrawnPaid - totalWithdrawnPending;
+  // P7: the wallet ledger is the source of truth for reseller-order
+  // profit (credited on delivery, reversed on cancel/return/refund).
+  // Legacy commissions + admin credits are NOT in the ledger (no silent
+  // money migration), so the spendable balance is legacy available plus
+  // the ledger balance. Ledger starts at 0 for everyone, so this changes
+  // nothing numerically until the first reseller order is delivered.
+  const ledgerBalance = walletTxns.reduce((s: number, t: any) => s + Number(t.amount), 0);
+  const availableBalance = totalEarned - totalWithdrawnPaid - totalWithdrawnPending + ledgerBalance;
   const totalCredits = credits.reduce((s: number, x: any) => s + Number(x.amount), 0);
   const totalCommission = commissions.reduce((s: number, x: any) => s + Number(x.commission_amount), 0);
 
@@ -393,7 +407,7 @@ export default function ResellerDashboard() {
             <div className="bg-card rounded-xl border border-border p-5 text-center">
               <p className="text-2xl md:text-3xl font-bold text-success">৳{availableBalance.toLocaleString()}</p>
               <p className="text-sm text-muted-foreground mt-1">বর্তমান ব্যালেন্স</p>
-              <p className="text-xs text-muted-foreground mt-2">কমিশন + এডমিন ক্রেডিট</p>
+              <p className="text-xs text-muted-foreground mt-2">কমিশন + এডমিন ক্রেডিট + অর্ডারের লাভ</p>
             </div>
             <div className="bg-card rounded-xl border border-border p-5 text-center">
               <p className="text-2xl md:text-3xl font-bold text-primary">৳{totalEarned.toLocaleString()}</p>
@@ -423,6 +437,11 @@ export default function ResellerDashboard() {
             <span>প্রতিটি অর্ডার ডেলিভারি হওয়ার পর কমিশন এবং এডমিন কর্তৃক যোগকৃত টাকা স্বয়ংক্রিয়ভাবে যোগ হবে। যেকোনো সময় বিকাশ, নগদ বা ব্যাংকে উত্তোলন করতে পারবেন।</span>
           </div>
         </div>
+
+        {/* P7: wallet ledger — balance + immutable transaction history */}
+        <Suspense fallback={<ChartFallback />}>
+          <WalletLedger txns={walletTxns} balance={ledgerBalance} />
+        </Suspense>
 
         {/* P3: date filter — applies to the stats, charts, top products,
             sales table and export below. Wallet balances above stay all-time. */}
