@@ -1,12 +1,14 @@
-import { useEffect, useState, lazy, Suspense } from "react";
+import { useEffect, useMemo, useState, lazy, Suspense } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Link2, DollarSign, ArrowDownCircle, LogOut, Copy, TrendingUp, Package, Bell, ShoppingCart, BarChart3, Share2, Loader2 } from "lucide-react";
+import { Link2, DollarSign, ArrowDownCircle, LogOut, Copy, TrendingUp, Package, Bell, ShoppingCart, BarChart3, Share2, Loader2, Hourglass, Clock, CheckCircle2, XCircle } from "lucide-react";
 import BackButton from "@/components/ui/BackButton";
+import { inRange, rangeLabel, resolveRange, type DateRangeSelection } from "@/lib/resellerDateRange";
 
 const ResellerCharts = lazy(() => import("@/components/reseller/ResellerCharts"));
+const ResellerDateFilter = lazy(() => import("@/components/reseller/ResellerDateFilter"));
 const ResellerProducts = lazy(() => import("@/components/reseller/ResellerProducts"));
 const ShopNameEditor = lazy(() => import("@/components/reseller/ShopNameEditor"));
 const ResellerAISummary = lazy(() => import("@/components/reseller/ResellerAISummary"));
@@ -34,6 +36,13 @@ interface Notification {
   order_id: string | null;
 }
 
+interface ReferralOrder {
+  id: string;
+  created_at: string;
+  total: number;
+  order_status: string;
+}
+
 interface SalesDetail {
   order_id: string;
   order_date: string;
@@ -49,11 +58,11 @@ export default function ResellerDashboard() {
   const [commissions, setCommissions] = useState<any[]>([]);
   const [credits, setCredits] = useState<any[]>([]);
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
-  const [topProducts, setTopProducts] = useState<TopProduct[]>([]);
   const [salesDetails, setSalesDetails] = useState<SalesDetail[]>([]);
+  const [referralOrders, setReferralOrders] = useState<ReferralOrder[]>([]);
+  const [dateRange, setDateRange] = useState<DateRangeSelection>({ preset: "all", from: "", to: "" });
   const [totalEarned, setTotalEarned] = useState(0);
   const [totalOrders, setTotalOrders] = useState(0);
-  const [totalItemsSold, setTotalItemsSold] = useState(0);
   const [totalSalesAmount, setTotalSalesAmount] = useState(0);
   const [withdrawForm, setWithdrawForm] = useState({ amount: "", method: "bkash", details: "" });
   const [showWithdraw, setShowWithdraw] = useState(false);
@@ -132,7 +141,7 @@ export default function ResellerDashboard() {
         supabase.from("reseller_commissions").select("*").eq("reseller_id", user.id).order("created_at", { ascending: false }),
         supabase.from("reseller_withdrawals").select("*").eq("reseller_id", user.id).order("requested_at", { ascending: false }),
         supabase.from("reseller_credits").select("*").eq("reseller_id", user.id).order("created_at", { ascending: false }),
-        supabase.from("orders").select("id").eq("referral_code", refCode),
+        supabase.from("orders").select("id, created_at, total, order_status").eq("referral_code", refCode),
       ]);
 
       const commissionTotal = c ? c.reduce((s: number, x: any) => s + Number(x.commission_amount), 0) : 0;
@@ -142,23 +151,16 @@ export default function ResellerDashboard() {
       setTotalEarned(commissionTotal + creditTotal);
       if (w) setWithdrawals(w);
       
-      // Fetch top selling products through referrals
+      // Referral orders — id + date + total + status all come from the one
+      // query above, so no second round-trip is needed.
       if (orders && orders.length > 0) {
+        setReferralOrders(orders);
         setTotalOrders(orders.length);
         const orderIds = orders.map(o => o.id);
-        
-        // Get order details for dates
-        const { data: orderDetails } = await supabase
-          .from("orders")
-          .select("id, created_at, total")
-          .in("id", orderIds)
-          .order("created_at", { ascending: false });
-        
+
         const orderDateMap = new Map<string, string>();
-        if (orderDetails) {
-          orderDetails.forEach(o => orderDateMap.set(o.id, o.created_at));
-          setTotalSalesAmount(orderDetails.reduce((s, o) => s + Number(o.total), 0));
-        }
+        orders.forEach(o => orderDateMap.set(o.id, o.created_at));
+        setTotalSalesAmount(orders.reduce((s, o) => s + Number(o.total), 0));
         
         const { data: items } = await supabase
           .from("order_items")
@@ -166,10 +168,7 @@ export default function ResellerDashboard() {
           .in("order_id", orderIds);
         
         if (items) {
-          // Total items sold
-          setTotalItemsSold(items.reduce((s, i) => s + i.quantity, 0));
-          
-          // Sales details
+          // Sales details (top products are derived from these per range, below)
           const details: SalesDetail[] = items.map(item => ({
             order_id: item.order_id,
             order_date: orderDateMap.get(item.order_id) || "",
@@ -179,31 +178,90 @@ export default function ResellerDashboard() {
             total: item.price * item.quantity,
           }));
           setSalesDetails(details);
-          
-          // Top products
-          const productMap = new Map<string, { quantity: number; sales: number }>();
-          items.forEach(item => {
-            const existing = productMap.get(item.product_name) || { quantity: 0, sales: 0 };
-            productMap.set(item.product_name, {
-              quantity: existing.quantity + item.quantity,
-              sales: existing.sales + (item.price * item.quantity)
-            });
-          });
-          
-          const sorted = Array.from(productMap.entries())
-            .map(([name, data]) => ({
-              product_name: name,
-              total_quantity: data.quantity,
-              total_sales: data.sales
-            }))
-            .sort((a, b) => b.total_sales - a.total_sales)
-            .slice(0, 5);
-          
-          setTopProducts(sorted);
         }
       }
     })();
   }, [user]);
+
+  // ---- P3: date-filtered analytics ----
+  // Everything below is derived from the real rows already fetched above
+  // (referral orders, order_items, reseller_commissions). No metric is
+  // invented: a range with no rows yields 0 / an honest empty state.
+  // Wallet balances stay all-time by design — money already earned does
+  // not disappear when the range changes.
+  const range = useMemo(() => resolveRange(dateRange), [dateRange]);
+  const rangeLabelText = rangeLabel(dateRange);
+
+  const filteredOrders = useMemo(
+    () => referralOrders.filter((o) => inRange(o.created_at, range)),
+    [referralOrders, range]
+  );
+  const filteredCommissions = useMemo(
+    () => commissions.filter((c) => inRange(c.created_at, range)),
+    [commissions, range]
+  );
+  const filteredSalesDetails = useMemo(
+    () => salesDetails.filter((s) => inRange(s.order_date, range)),
+    [salesDetails, range]
+  );
+  const filteredTopProducts = useMemo(() => {
+    const productMap = new Map<string, { quantity: number; sales: number }>();
+    filteredSalesDetails.forEach((item) => {
+      const existing = productMap.get(item.product_name) || { quantity: 0, sales: 0 };
+      productMap.set(item.product_name, {
+        quantity: existing.quantity + item.quantity,
+        sales: existing.sales + item.total,
+      });
+    });
+    return Array.from(productMap.entries())
+      .map(([name, data]) => ({
+        product_name: name,
+        total_quantity: data.quantity,
+        total_sales: data.sales,
+      }))
+      .sort((a, b) => b.total_sales - a.total_sales)
+      .slice(0, 5);
+  }, [filteredSalesDetails]);
+
+  // Filtered overview numbers. "Profit" here is the reseller's real earning
+  // under the current flat model: commission (10% of delivered referral
+  // orders) — commissions are only recorded after delivery, so there is no
+  // separate "pending commission" figure to show (that needs the P7 wallet).
+  const filteredStats = useMemo(
+    () => ({
+      totalOrders: filteredOrders.length,
+      totalItemsSold: filteredSalesDetails.reduce((s, i) => s + i.quantity, 0),
+      totalSalesAmount: filteredOrders.reduce((s, o) => s + Number(o.total), 0),
+      totalCommission: filteredCommissions.reduce((s, c) => s + Number(c.commission_amount), 0),
+    }),
+    [filteredOrders, filteredSalesDetails, filteredCommissions]
+  );
+
+  // Order-state counts from the real orders.order_status (11 statuses, Step 4),
+  // grouped so the strip stays readable. Reseller-placed orders (P6) do not
+  // exist yet, so these are referral orders only — labelled as such below.
+  const orderStatusCounts = useMemo(() => {
+    const counts = { pending: 0, inProgress: 0, delivered: 0, cancelled: 0 };
+    filteredOrders.forEach((o) => {
+      switch (o.order_status) {
+        case "pending":
+          counts.pending += 1;
+          break;
+        case "delivered":
+        case "completed":
+          counts.delivered += 1;
+          break;
+        case "cancelled":
+        case "returned":
+        case "refunded":
+          counts.cancelled += 1;
+          break;
+        default:
+          counts.inProgress += 1; // confirmed, processing, packed, shipped, out_for_delivery
+      }
+    });
+    return counts;
+  }, [filteredOrders]);
 
   if (loading || !rolesLoaded || !isReseller) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
 
@@ -328,10 +386,15 @@ export default function ResellerDashboard() {
           <h2 className="font-display font-bold text-foreground text-lg mb-4 flex items-center gap-2">
             <DollarSign className="w-5 h-5 text-primary" /> আমার অ্যাকাউন্ট
           </h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-4">
             <div className="bg-card rounded-xl border border-border p-5 text-center">
               <p className="text-2xl md:text-3xl font-bold text-success">৳{availableBalance.toLocaleString()}</p>
               <p className="text-sm text-muted-foreground mt-1">বর্তমান ব্যালেন্স</p>
+              <p className="text-xs text-muted-foreground mt-2">কমিশন + এডমিন ক্রেডিট</p>
+            </div>
+            <div className="bg-card rounded-xl border border-border p-5 text-center">
+              <p className="text-2xl md:text-3xl font-bold text-primary">৳{totalEarned.toLocaleString()}</p>
+              <p className="text-sm text-muted-foreground mt-1">মোট আয়</p>
               <p className="text-xs text-muted-foreground mt-2">কমিশন + এডমিন ক্রেডিট</p>
             </div>
             <div className="bg-card rounded-xl border border-border p-5 text-center">
@@ -341,6 +404,11 @@ export default function ResellerDashboard() {
             <div className="bg-card rounded-xl border border-border p-5 text-center">
               <p className="text-2xl md:text-3xl font-bold text-accent">৳{totalCredits.toLocaleString()}</p>
               <p className="text-sm text-muted-foreground mt-1">এডমিন থেকে যোগকৃত</p>
+            </div>
+            <div className="bg-card rounded-xl border border-border p-5 text-center">
+              <p className="text-2xl md:text-3xl font-bold text-warning">৳{totalWithdrawnPending.toLocaleString()}</p>
+              <p className="text-sm text-muted-foreground mt-1">উত্তোলন প্রক্রিয়াধীন</p>
+              <p className="text-xs text-muted-foreground mt-2">অনুরোধ করা হয়েছে, এখনও পেমেন্ট হয়নি</p>
             </div>
             <div className="bg-card rounded-xl border border-border p-5 text-center">
               <p className="text-2xl md:text-3xl font-bold text-foreground">৳{totalWithdrawn.toLocaleString()}</p>
@@ -353,23 +421,78 @@ export default function ResellerDashboard() {
           </div>
         </div>
 
-        {/* Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-          <div className="bg-card rounded-lg border border-border p-5">
-            <ShoppingCart className="w-6 h-6 text-primary mb-2" />
-            <p className="text-2xl font-bold text-foreground">{totalOrders}</p>
-            <p className="text-sm text-muted-foreground">মোট অর্ডার</p>
+        {/* P3: date filter — applies to the stats, charts, top products,
+            sales table and export below. Wallet balances above stay all-time. */}
+        <Suspense fallback={<ChartFallback />}>
+          <ResellerDateFilter value={dateRange} onChange={setDateRange} />
+        </Suspense>
+
+        {/* Stats — filtered by the selected range */}
+        <div>
+          <p className="text-xs text-muted-foreground mb-2">
+            নির্বাচিত সময়সীমার পরিসংখ্যান ({rangeLabelText}) • সব সময়: {totalOrders}টি অর্ডার, ৳{totalSalesAmount.toLocaleString()} বিক্রি
+          </p>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="bg-card rounded-lg border border-border p-5">
+              <ShoppingCart className="w-6 h-6 text-primary mb-2" />
+              <p className="text-2xl font-bold text-foreground">{filteredStats.totalOrders}</p>
+              <p className="text-sm text-muted-foreground">মোট অর্ডার</p>
+            </div>
+            <div className="bg-card rounded-lg border border-border p-5">
+              <Package className="w-6 h-6 text-primary mb-2" />
+              <p className="text-2xl font-bold text-foreground">{filteredStats.totalItemsSold}</p>
+              <p className="text-sm text-muted-foreground">মোট পণ্য বিক্রি</p>
+            </div>
+            <div className="bg-card rounded-lg border border-border p-5">
+              <BarChart3 className="w-6 h-6 text-success mb-2" />
+              <p className="text-2xl font-bold text-foreground">৳{filteredStats.totalSalesAmount.toLocaleString()}</p>
+              <p className="text-sm text-muted-foreground">মোট বিক্রি</p>
+            </div>
+            <div className="bg-card rounded-lg border border-border p-5">
+              <TrendingUp className="w-6 h-6 text-success mb-2" />
+              <p className="text-2xl font-bold text-foreground">৳{filteredStats.totalCommission.toLocaleString()}</p>
+              <p className="text-sm text-muted-foreground">মোট লাভ (কমিশন)</p>
+            </div>
           </div>
-          <div className="bg-card rounded-lg border border-border p-5">
-            <Package className="w-6 h-6 text-primary mb-2" />
-            <p className="text-2xl font-bold text-foreground">{totalItemsSold}</p>
-            <p className="text-sm text-muted-foreground">মোট পণ্য বিক্রি</p>
-          </div>
-          <div className="bg-card rounded-lg border border-border p-5">
-            <BarChart3 className="w-6 h-6 text-success mb-2" />
-            <p className="text-2xl font-bold text-foreground">৳{totalSalesAmount.toLocaleString()}</p>
-            <p className="text-sm text-muted-foreground">মোট বিক্রি</p>
-          </div>
+        </div>
+
+        {/* Order states — real orders.order_status, filtered by the range.
+            Referral orders only: reseller-placed orders (P6) do not exist yet. */}
+        <div className="bg-card rounded-lg border border-border p-5">
+          <h2 className="font-display font-bold text-foreground mb-3 flex items-center gap-2">
+            <Clock className="w-5 h-5 text-primary" /> অর্ডারের অবস্থা
+            <span className="text-xs font-normal text-muted-foreground">({rangeLabelText} • রেফারেল অর্ডার)</span>
+          </h2>
+          {filteredOrders.length > 0 ? (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="rounded-lg bg-muted/50 p-4 text-center">
+                <Hourglass className="w-5 h-5 text-warning mx-auto mb-1" />
+                <p className="text-xl font-bold text-foreground">{orderStatusCounts.pending}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">মুলতুবি</p>
+              </div>
+              <div className="rounded-lg bg-muted/50 p-4 text-center">
+                <Clock className="w-5 h-5 text-info mx-auto mb-1" />
+                <p className="text-xl font-bold text-foreground">{orderStatusCounts.inProgress}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">প্রক্রিয়াধীন</p>
+              </div>
+              <div className="rounded-lg bg-muted/50 p-4 text-center">
+                <CheckCircle2 className="w-5 h-5 text-success mx-auto mb-1" />
+                <p className="text-xl font-bold text-foreground">{orderStatusCounts.delivered}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">ডেলিভার হয়েছে</p>
+              </div>
+              <div className="rounded-lg bg-muted/50 p-4 text-center">
+                <XCircle className="w-5 h-5 text-destructive mx-auto mb-1" />
+                <p className="text-xl font-bold text-foreground">{orderStatusCounts.cancelled}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">বাতিল / ফেরত</p>
+              </div>
+            </div>
+          ) : (
+            <div className="text-center py-4">
+              <ShoppingCart className="w-10 h-10 mx-auto text-muted-foreground/50 mb-2" />
+              <p className="text-sm text-muted-foreground">এই সময়ে কোনো রেফারেল অর্ডার নেই</p>
+              <p className="text-xs text-muted-foreground mt-1">অর্ডার এলে এখানে তার অবস্থা দেখা যাবে।</p>
+            </div>
+          )}
         </div>
 
         {/* Referral link */}
@@ -406,14 +529,14 @@ export default function ResellerDashboard() {
         <Suspense fallback={<ChartFallback />}>
           <ResellerAISummary
             stats={{
-              totalOrders,
-              totalItemsSold,
-              totalSalesAmount,
-              totalCommission,
+              totalOrders: filteredStats.totalOrders,
+              totalItemsSold: filteredStats.totalItemsSold,
+              totalSalesAmount: filteredStats.totalSalesAmount,
+              totalCommission: filteredStats.totalCommission,
               availableBalance,
             }}
-            topProducts={topProducts}
-            recentSales={salesDetails.slice(0, 10)}
+            topProducts={filteredTopProducts}
+            recentSales={filteredSalesDetails.slice(0, 10)}
           />
         </Suspense>
 
@@ -449,18 +572,29 @@ export default function ResellerDashboard() {
         {/* Export Report */}
         <Suspense fallback={<ChartFallback />}>
           <ExportReport
-            stats={{ totalOrders, totalItemsSold, totalSalesAmount, totalCommission, availableBalance }}
-            topProducts={topProducts}
-            salesDetails={salesDetails}
+            stats={{
+              totalOrders: filteredStats.totalOrders,
+              totalItemsSold: filteredStats.totalItemsSold,
+              totalSalesAmount: filteredStats.totalSalesAmount,
+              totalCommission: filteredStats.totalCommission,
+              availableBalance,
+            }}
+            topProducts={filteredTopProducts}
+            salesDetails={filteredSalesDetails}
+            rangeLabel={rangeLabelText}
           />
         </Suspense>
 
 
-        {salesDetails.length > 0 && (
-          <Suspense fallback={<ChartFallback />}>
-            <ResellerCharts salesDetails={salesDetails} commissions={commissions} />
-          </Suspense>
-        )}
+        {/* Charts always render now — with a date range that has no sales
+            they show an honest empty state instead of disappearing. */}
+        <Suspense fallback={<ChartFallback />}>
+          <ResellerCharts
+            salesDetails={filteredSalesDetails}
+            commissions={filteredCommissions}
+            rangeLabel={rangeLabelText}
+          />
+        </Suspense>
 
         {/* Shop Name */}
         <Suspense fallback={<ChartFallback />}>
@@ -482,9 +616,10 @@ export default function ResellerDashboard() {
         <div className="bg-card rounded-lg border border-border p-5">
           <h2 className="font-display font-bold text-foreground mb-3 flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-primary" /> Top Selling Products (Your Referrals)
+            <span className="text-xs font-normal text-muted-foreground">({rangeLabelText})</span>
           </h2>
           <div className="space-y-2">
-            {topProducts.map((product, index) => (
+            {filteredTopProducts.map((product, index) => (
               <div key={product.product_name} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
                 <div className="flex items-center gap-3">
                   <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
@@ -500,10 +635,10 @@ export default function ResellerDashboard() {
                 <span className="text-sm font-semibold text-success">৳{product.total_sales.toLocaleString()}</span>
               </div>
             ))}
-            {topProducts.length === 0 && (
+            {filteredTopProducts.length === 0 && (
               <div className="text-center py-6">
                 <Package className="w-10 h-10 mx-auto text-muted-foreground/50 mb-2" />
-                <p className="text-sm text-muted-foreground">No sales yet through your referrals</p>
+                <p className="text-sm text-muted-foreground">এই সময়ে আপনার রেফারেলে কোনো বিক্রি হয়নি</p>
                 <p className="text-xs text-muted-foreground mt-1">Share your referral link to start earning!</p>
               </div>
             )}
@@ -514,8 +649,9 @@ export default function ResellerDashboard() {
         <div className="bg-card rounded-lg border border-border p-5">
           <h2 className="font-display font-bold text-foreground mb-3 flex items-center gap-2">
             <BarChart3 className="w-5 h-5 text-primary" /> বিক্রির বিস্তারিত তথ্য
+            <span className="text-xs font-normal text-muted-foreground">({rangeLabelText})</span>
           </h2>
-          {salesDetails.length > 0 ? (
+          {filteredSalesDetails.length > 0 ? (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -528,7 +664,7 @@ export default function ResellerDashboard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {salesDetails.map((sale, i) => (
+                  {filteredSalesDetails.map((sale, i) => (
                     <tr key={`${sale.order_id}-${i}`} className="border-b border-border/50 hover:bg-muted/30 align-top">
                       <td className="py-2 px-3 text-muted-foreground text-xs">
                         {sale.order_date ? new Date(sale.order_date).toLocaleDateString("bn-BD") : "-"}
@@ -559,7 +695,7 @@ export default function ResellerDashboard() {
           ) : (
             <div className="text-center py-6">
               <BarChart3 className="w-10 h-10 mx-auto text-muted-foreground/50 mb-2" />
-              <p className="text-sm text-muted-foreground">এখনও কোনো বিক্রি হয়নি</p>
+              <p className="text-sm text-muted-foreground">এই সময়ে কোনো বিক্রি হয়নি</p>
               <p className="text-xs text-muted-foreground mt-1">রেফারেল লিংক শেয়ার করে আয় শুরু করুন!</p>
             </div>
           )}

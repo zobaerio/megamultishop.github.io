@@ -1,10 +1,12 @@
 import { useParams, Link, useNavigate } from "react-router-dom";
-import { Star, ShoppingCart, Minus, Plus, ChevronLeft, Heart, Share2, Copy, MessageCircle, Loader2, Send, Truck, ShieldCheck, RotateCcw, Zap } from "lucide-react";
+import { Star, ShoppingCart, Minus, Plus, ChevronLeft, Heart, Share2, Copy, MessageCircle, Loader2, Send, Truck, ShieldCheck, RotateCcw, Zap, BadgeCheck } from "lucide-react";
 import { useProductBySlug, useRelatedProducts } from "@/hooks/useProducts";
 import { useWishlist } from "@/hooks/useWishlist";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import ProductCard from "@/components/product/ProductCard";
+import ProductQA from "@/components/product/ProductQA";
+import { fetchVerifiedReviewers } from "@/lib/verifiedPurchase";
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -440,6 +442,8 @@ export default function ProductDetail() {
 
       <ReviewsSection productId={product.id} />
 
+      <ProductQA productId={product.id} />
+
       {related.length > 0 && (
         <section className="pb-24 lg:pb-0">
           <div className="mb-4 flex items-end justify-between gap-3">
@@ -489,16 +493,28 @@ function ReviewsSection({ productId }: { productId: string }) {
   const [images, setImages] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
+  // Public list: approved reviews only (RLS enforces this too — hidden /
+  // rejected reviews never reach the client). Legacy rows are 'approved'
+  // by the step-6 migration default, so nothing disappears on ship.
   const { data: reviews = [], isLoading } = useQuery({
     queryKey: ["reviews", productId],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data } = await (supabase as any)
         .from("reviews")
         .select("*")
         .eq("product_id", productId)
+        .eq("status", "approved")
         .order("created_at", { ascending: false });
       return data || [];
     },
+    staleTime: 2 * 60 * 1000,
+  });
+
+  // Verified purchase: reviewer has a delivered/completed order with this
+  // product (RPC `verified_reviewers` — the single source of truth).
+  const { data: verifiedReviewers } = useQuery({
+    queryKey: ["verified-reviewers", productId],
+    queryFn: () => fetchVerifiedReviewers(productId),
     staleTime: 2 * 60 * 1000,
   });
 
@@ -642,16 +658,21 @@ function ReviewsSection({ productId }: { productId: string }) {
         <div className="space-y-3">
           {reviews.map((review) => (
             <div key={review.id} className="bg-card p-4 rounded-lg border border-border">
-              <div className="flex items-center justify-between mb-1">
-                <div className="flex items-center gap-2">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <span className="font-medium text-sm text-foreground">{review.user_name}</span>
-                  <div className="flex">
+                  <div className="flex shrink-0">
                     {Array.from({ length: 5 }).map((_, j) => (
                       <Star key={j} className={`w-3 h-3 ${j < review.rating ? "fill-accent text-accent" : "text-border"}`} />
                     ))}
                   </div>
+                  {review.user_id && verifiedReviewers?.has(review.user_id) && (
+                    <span className="flex shrink-0 items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
+                      <BadgeCheck className="h-3 w-3" /> Verified Purchase
+                    </span>
+                  )}
                 </div>
-                <span className="text-xs text-muted-foreground">
+                <span className="shrink-0 text-xs text-muted-foreground">
                   {new Date(review.created_at).toLocaleDateString("bn-BD")}
                 </span>
               </div>

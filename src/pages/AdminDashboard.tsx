@@ -8,7 +8,7 @@ import {
   Package, ShoppingCart, Users, DollarSign, LogOut, Image,
   UserCheck, Plus, Pencil, Trash2, X, Check, XCircle, Bell,
   ChevronLeft, Upload, Search, CheckSquare, Square,
-  Loader2, Star, MessageSquare, ExternalLink, CreditCard, Ticket, Boxes
+  Loader2, MessageSquare, ExternalLink, CreditCard, Ticket, Boxes
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import BackButton from "@/components/ui/BackButton";
@@ -16,6 +16,7 @@ import ImportProductDialog from "@/components/import/ImportProductDialog";
 import UniversalImportDialog from "@/components/import/UniversalImportDialog";
 import CouponsTab from "@/components/admin/CouponsTab";
 import InventoryTab from "@/components/admin/InventoryTab";
+import ReviewsModerationTab from "@/components/admin/ReviewsModerationTab";
 import ResellerApplications from "@/components/admin/ResellerApplications";
 import ResellerPayoutStats from "@/components/admin/ResellerPayoutStats";
 import InvoiceButton from "@/components/orders/InvoiceButton";
@@ -115,7 +116,7 @@ export default function AdminDashboard() {
           {activeTab === "banners" && <BannersTab />}
           {activeTab === "resellers" && <ResellersTab />}
           {activeTab === "notifications" && <NotificationsTab />}
-          {activeTab === "reviews" && <ReviewsTab />}
+          {activeTab === "reviews" && <ReviewsModerationTab />}
         </div>
       </div>
     </div>
@@ -1700,110 +1701,6 @@ function NotificationsTab() {
           </div>
         ))}
         {notifications.length === 0 && <p className="text-center text-muted-foreground py-8">No notifications</p>}
-      </div>
-    </div>
-  );
-}
-
-/* ── Reviews Management ── */
-function ReviewsTab() {
-  const [reviews, setReviews] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-
-  const fetchReviews = useCallback(async () => {
-    setLoading(true);
-    const { data } = await supabase
-      .from("reviews")
-      .select("*, products(name)")
-      .order("created_at", { ascending: false });
-    if (data) setReviews(data);
-    setLoading(false);
-  }, []);
-
-  useEffect(() => { fetchReviews(); }, [fetchReviews]);
-
-  useEffect(() => {
-    const channel = supabase
-      .channel('admin-reviews')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'reviews' }, () => {
-        fetchReviews();
-      })
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [fetchReviews]);
-
-  const handleDelete = async (id: string) => {
-    if (!confirm("Delete this review?")) return;
-    const { error } = await supabase.from("reviews").delete().eq("id", id);
-    if (error) toast.error(error.message);
-    else toast.success("Review deleted");
-  };
-
-  const filtered = reviews.filter(r => {
-    if (!search) return true;
-    const s = search.toLowerCase();
-    return r.user_name?.toLowerCase().includes(s) ||
-      r.comment?.toLowerCase().includes(s) ||
-      (r.products as any)?.name?.toLowerCase().includes(s);
-  });
-
-  const renderStars = (rating: number) => (
-    <div className="flex gap-0.5">
-      {[1, 2, 3, 4, 5].map(i => (
-        <Star key={i} className={`w-3.5 h-3.5 ${i <= rating ? "fill-yellow-400 text-yellow-400" : "text-muted-foreground/30"}`} />
-      ))}
-    </div>
-  );
-
-  if (loading) return <ListSkeleton count={5} />;
-
-  return (
-    <div>
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4">
-        <h2 className="text-base sm:text-lg font-display font-bold text-foreground">Reviews ({reviews.length})</h2>
-      </div>
-
-      <div className="relative mb-4">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-        <input
-          type="text"
-          placeholder="Search by user, product, or comment..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-border bg-card text-foreground text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary"
-        />
-      </div>
-
-      <div className="space-y-2">
-        {filtered.map((r) => (
-          <div key={r.id} className="bg-card border border-border rounded-lg p-3 sm:p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-1">
-                  <p className="text-sm font-medium text-foreground">{r.user_name}</p>
-                  {renderStars(r.rating)}
-                </div>
-                <p className="text-xs text-muted-foreground mb-1">
-                  Product: <span className="font-medium text-foreground">{(r.products as any)?.name || "Unknown"}</span>
-                </p>
-                {r.comment && (
-                  <p className="text-sm text-muted-foreground">{r.comment}</p>
-                )}
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  {new Date(r.created_at).toLocaleDateString("bn-BD", { year: "numeric", month: "long", day: "numeric" })}
-                </p>
-              </div>
-              <button
-                onClick={() => handleDelete(r.id)}
-                className="p-1.5 rounded bg-destructive/10 text-destructive hover:bg-destructive/20 shrink-0"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        ))}
-        {filtered.length === 0 && <p className="text-center text-muted-foreground py-8">No reviews found</p>}
       </div>
     </div>
   );

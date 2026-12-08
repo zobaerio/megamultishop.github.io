@@ -30,6 +30,8 @@ interface Props {
   stats: Stats;
   topProducts: TopProduct[];
   salesDetails: SalesDetail[];
+  /** P3: the selected date range, printed on the exported report */
+  rangeLabel?: string;
 }
 
 function csvEscape(v: any) {
@@ -49,7 +51,7 @@ function downloadBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function ExportReport({ stats, topProducts, salesDetails }: Props) {
+export default function ExportReport({ stats, topProducts, salesDetails, rangeLabel }: Props) {
   const [loadingPdf, setLoadingPdf] = useState(false);
   const [aiSummary, setAiSummary] = useState<string>("");
   const [shareBlob, setShareBlob] = useState<{ blob: Blob; filename: string; mimeType: string } | null>(null);
@@ -76,6 +78,7 @@ export default function ExportReport({ stats, topProducts, salesDetails }: Props
     const lines: string[] = [];
     lines.push("Mega Multi Shop - Reseller Performance Report");
     lines.push(`Generated,${new Date().toLocaleString()}`);
+    if (rangeLabel) lines.push(`Period,${rangeLabel}`);
     lines.push("");
     lines.push("Summary");
     lines.push(`Total Orders,${stats.totalOrders}`);
@@ -116,10 +119,11 @@ export default function ExportReport({ stats, topProducts, salesDetails }: Props
       doc.setFontSize(10);
       doc.setTextColor(120);
       doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 22);
+      if (rangeLabel) doc.text(`Period: ${rangeLabel}`, 14, 27);
       doc.setTextColor(0);
 
       autoTable(doc, {
-        startY: 28,
+        startY: rangeLabel ? 33 : 28,
         head: [["Metric", "Value"]],
         body: [
           ["Total Orders", String(stats.totalOrders)],
@@ -187,7 +191,7 @@ export default function ExportReport({ stats, topProducts, salesDetails }: Props
 
   const shareReport = async () => {
     const summary = await fetchAISummary();
-    const text = `📊 Mega Multi Shop - আমার রিসেলার পারফরম্যান্স\n\n• মোট অর্ডার: ${stats.totalOrders}\n• মোট বিক্রি: ৳${stats.totalSalesAmount.toLocaleString()}\n• কমিশন: ৳${stats.totalCommission.toLocaleString()}\n\n${summary ? "🤖 AI: " + summary : ""}`;
+    const text = `📊 Mega Multi Shop - আমার রিসেলার পারফরম্যান্স${rangeLabel ? ` (${rangeLabel})` : ""}\n\n• মোট অর্ডার: ${stats.totalOrders}\n• মোট বিক্রি: ৳${stats.totalSalesAmount.toLocaleString()}\n• কমিশন: ৳${stats.totalCommission.toLocaleString()}\n\n${summary ? "🤖 AI: " + summary : ""}`;
     if ((navigator as any).share) {
       try { await (navigator as any).share({ title: "Reseller Report", text }); } catch {}
     } else {

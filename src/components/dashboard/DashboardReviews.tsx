@@ -16,7 +16,9 @@ export default function DashboardReviews({ userId }: { userId: string }) {
           .select("*, products(name, slug)")
           .eq("user_id", userId)
           .order("created_at", { ascending: false }),
-        supabase.from("orders").select("id").eq("user_id", userId),
+        // Verified purchase (step 6): only a delivered/completed order
+        // counts — a pending/cancelled order must never show the badge.
+        supabase.from("orders").select("id").eq("user_id", userId).in("order_status", ["delivered", "completed"]),
       ]);
 
       const orderIds = (orders.data ?? []).map((o: any) => o.id);
