@@ -3,8 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { User, Package, MapPin, Phone, Mail, Save, Loader2, Lock, Coins } from "lucide-react";
+import { User, Package, MapPin, Phone, Mail, Save, Loader2, Lock, Coins, Bell } from "lucide-react";
 import LoyaltyTab from "@/components/account/LoyaltyTab";
+import PushToggle from "@/components/pwa/PushToggle";
 import DeliveryInfo from "@/components/orders/DeliveryInfo";
 import BackButton from "@/components/ui/BackButton";
 import {
@@ -18,7 +19,7 @@ import {
 export default function MyAccount() {
   const { user, profile, loading: authLoading } = useAuth();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<"profile" | "orders" | "loyalty">("profile");
+  const [activeTab, setActiveTab] = useState<"profile" | "orders" | "loyalty" | "notifications">("profile");
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -46,6 +47,7 @@ export default function MyAccount() {
           { id: "profile" as const, label: "Profile", icon: User },
           { id: "orders" as const, label: "Order History", icon: Package },
           { id: "loyalty" as const, label: "Loyalty Points", icon: Coins },
+          { id: "notifications" as const, label: "নোটিফিকেশন", icon: Bell },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -65,6 +67,7 @@ export default function MyAccount() {
       {activeTab === "profile" && <ProfileTab user={user} profile={profile} />}
       {activeTab === "orders" && <OrdersTab userId={user.id} />}
       {activeTab === "loyalty" && <LoyaltyTab userId={user.id} />}
+      {activeTab === "notifications" && <PushToggle userId={user.id} />}
     </div>
   );
 }

@@ -10,6 +10,7 @@ import {
 } from "@/lib/marketing";
 import { ANALYTICS_SETTING_KEYS } from "@/lib/siteSettings";
 import { downloadProductFeed } from "@/lib/productFeed";
+import PushComposer from "@/components/admin/PushComposer";
 
 /**
  * Step 11 admin: bundle offers, loyalty settings, abandoned carts.
@@ -31,6 +32,7 @@ export default function MarketingTab() {
       <BundlesAdmin />
       <LoyaltySettings />
       <AbandonedCarts />
+      <PushComposer />
       <TrackingSettings />
       <ProductFeedExport />
     </div>

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="bn">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>অফলাইন — Mega Multi Shop</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        background: #fff7f2;
+        color: #1f2430;
+        padding: 24px;
+        box-sizing: border-box;
+      }
+      .card {
+        max-width: 420px;
+        text-align: center;
+        background: #ffffff;
+        border: 1px solid #ffe0d1;
+        border-radius: 20px;
+        padding: 32px 24px;
+        box-shadow: 0 12px 32px rgba(255, 87, 34, 0.12);
+      }
+      .icon { font-size: 44px; }
+      h1 { font-size: 22px; margin: 12px 0 8px; }
+      p { font-size: 14px; line-height: 1.7; color: #5b6472; margin: 0 0 20px; }
+      button {
+        background: #ff5722;
+        color: #fff;
+        border: 0;
+        border-radius: 10px;
+        padding: 12px 28px;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+        width: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="icon">📴</div>
+      <h1>আপনি অফলাইনে আছেন</h1>
+      <p>
+        ইন্টারনেট সংযোগ নেই বলে এই পেজটি এখন লোড করা যাচ্ছে না।
+        সংযোগ ফিরে এলে আবার চেষ্টা করুন — আগে দেখা পেজ ও ছবি অফলাইনেও খুলতে পারে।
+      </p>
+      <button onclick="window.location.reload()">আবার চেষ্টা করুন</button>
+    </div>
+  </body>
+</html>
