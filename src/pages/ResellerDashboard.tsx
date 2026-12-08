@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Link2, DollarSign, ArrowDownCircle, LogOut, Copy, TrendingUp, Package, Bell, ShoppingCart, BarChart3, Share2, Loader2, Hourglass, Clock, CheckCircle2, XCircle } from "lucide-react";
 import BackButton from "@/components/ui/BackButton";
 import { inRange, rangeLabel, resolveRange, type DateRangeSelection } from "@/lib/resellerDateRange";
+import { fetchWithdrawalConfig, withdrawalFee, WITHDRAWAL_METHOD_LABELS, DEFAULT_WITHDRAWAL_CONFIG, type WithdrawalConfig } from "@/lib/resellerWithdrawal";
 
 const ResellerCharts = lazy(() => import("@/components/reseller/ResellerCharts"));
 const ResellerDateFilter = lazy(() => import("@/components/reseller/ResellerDateFilter"));
@@ -70,6 +71,7 @@ export default function ResellerDashboard() {
   const [totalOrders, setTotalOrders] = useState(0);
   const [totalSalesAmount, setTotalSalesAmount] = useState(0);
   const [withdrawForm, setWithdrawForm] = useState({ amount: "", method: "bkash", details: "" });
+  const [withdrawConfig, setWithdrawConfig] = useState<WithdrawalConfig>(DEFAULT_WITHDRAWAL_CONFIG);
   const [showWithdraw, setShowWithdraw] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -158,6 +160,12 @@ export default function ResellerDashboard() {
       if (c) setCommissions(c);
       if (cr) setCredits(cr);
       if (wt) setWalletTxns(wt);
+      // P8: withdrawal config (min / fee / daily limit / methods) —
+      // display + instant feedback; request_withdrawal enforces it.
+      fetchWithdrawalConfig().then((cfg) => {
+        setWithdrawConfig(cfg);
+        setWithdrawForm((f) => (cfg.methods.includes(f.method) ? f : { ...f, method: cfg.methods[0] }));
+      });
       setTotalEarned(commissionTotal + creditTotal);
       if (w) setWithdrawals(w);
       
@@ -282,8 +290,17 @@ export default function ResellerDashboard() {
     toast.success("Referral link copied!");
   };
 
-  const totalWithdrawnPaid = withdrawals.filter((w) => w.status === "paid").reduce((s: number, w: any) => s + Number(w.amount), 0);
-  const totalWithdrawnPending = withdrawals.filter((w) => w.status === "pending" || w.status === "approved").reduce((s: number, w: any) => s + Number(w.amount), 0);
+  // P8: withdrawals created through request_withdrawal carry a ledger
+  // hold (has_ledger_hold) — their money is already accounted inside
+  // ledgerBalance, so they must be EXCLUDED from the two legacy sums
+  // below or every new withdrawal would be deducted twice. Legacy rows
+  // (no hold) keep the original behaviour exactly.
+  const totalWithdrawnPaid = withdrawals.filter((w) => w.status === "paid" && !w.has_ledger_hold).reduce((s: number, w: any) => s + Number(w.amount), 0);
+  const totalWithdrawnPending = withdrawals.filter((w) => (w.status === "pending" || w.status === "approved") && !w.has_ledger_hold).reduce((s: number, w: any) => s + Number(w.amount), 0);
+  // Display-only totals for the stat cards: every row counts here,
+  // held or not — these never feed the balance math above.
+  const displayWithdrawnPending = withdrawals.filter((w) => w.status === "pending" || w.status === "approved").reduce((s: number, w: any) => s + Number(w.amount), 0);
+  const displayWithdrawnPaid = withdrawals.filter((w) => w.status === "paid").reduce((s: number, w: any) => s + Number(w.amount), 0);
   // P7: the wallet ledger is the source of truth for reseller-order
   // profit (credited on delivery, reversed on cancel/return/refund).
   // Legacy commissions + admin credits are NOT in the ledger (no silent
@@ -297,25 +314,33 @@ export default function ResellerDashboard() {
 
   const handleWithdraw = async () => {
     const amount = Number(withdrawForm.amount);
-    if (!amount || amount <= 0) { toast.error("Enter a valid amount"); return; }
-    if (amount > availableBalance) { toast.error(`Insufficient balance. Available: ৳${availableBalance}`); return; }
-    const { error } = await supabase.from("reseller_withdrawals").insert({
-      reseller_id: user!.id,
-      amount,
-      payment_method: withdrawForm.method,
-      payment_details: withdrawForm.details,
+    if (!amount || amount <= 0) { toast.error("সঠিক পরিমাণ লিখুন"); return; }
+    if (amount < withdrawConfig.minAmount) { toast.error(`সর্বনিম্ন উত্তোলনের পরিমাণ ৳${withdrawConfig.minAmount}`); return; }
+    if (amount > availableBalance) { toast.error(`অপর্যাপ্ত ব্যালেন্স — উত্তোলনযোগ্য: ৳${availableBalance}`); return; }
+    if (!withdrawForm.details.trim()) { toast.error("অ্যাকাউন্ট নম্বর / বিবরণ দিন"); return; }
+    // P8: the request_withdrawal RPC is the only writer — it re-checks
+    // min/fee/daily-limit/balance server-side, records fee + net, and
+    // posts the withdrawal_hold ledger row atomically.
+    const { error } = await (supabase as any).rpc("request_withdrawal", {
+      p_amount: amount,
+      p_method: withdrawForm.method,
+      p_account_number: withdrawForm.details.trim(),
     });
     if (error) toast.error(error.message);
     else {
-      toast.success("Withdrawal request submitted");
+      toast.success("উত্তোলনের আবেদন জমা হয়েছে");
       setShowWithdraw(false);
-      setWithdrawForm({ amount: "", method: "bkash", details: "" });
-      const { data } = await supabase.from("reseller_withdrawals").select("*").eq("reseller_id", user!.id).order("requested_at", { ascending: false });
+      setWithdrawForm({ amount: "", method: withdrawConfig.methods[0] || "bkash", details: "" });
+      const [{ data }, { data: wt }] = await Promise.all([
+        supabase.from("reseller_withdrawals").select("*").eq("reseller_id", user!.id).order("requested_at", { ascending: false }),
+        (supabase as any).from("reseller_wallet_transactions").select("*").eq("reseller_id", user!.id).order("created_at", { ascending: false }).limit(100),
+      ]);
       if (data) setWithdrawals(data);
+      if (wt) setWalletTxns(wt);
     }
   };
 
-  const totalWithdrawn = totalWithdrawnPaid;
+  const totalWithdrawn = displayWithdrawnPaid;
 
   return (
     <div className="min-h-screen bg-background">
@@ -423,7 +448,7 @@ export default function ResellerDashboard() {
               <p className="text-sm text-muted-foreground mt-1">এডমিন থেকে যোগকৃত</p>
             </div>
             <div className="bg-card rounded-xl border border-border p-5 text-center">
-              <p className="text-2xl md:text-3xl font-bold text-warning">৳{totalWithdrawnPending.toLocaleString()}</p>
+              <p className="text-2xl md:text-3xl font-bold text-warning">৳{displayWithdrawnPending.toLocaleString()}</p>
               <p className="text-sm text-muted-foreground mt-1">উত্তোলন প্রক্রিয়াধীন</p>
               <p className="text-xs text-muted-foreground mt-2">অনুরোধ করা হয়েছে, এখনও পেমেন্ট হয়নি</p>
             </div>
@@ -748,21 +773,39 @@ export default function ResellerDashboard() {
           </div>
           {showWithdraw && (
             <div className="mb-4 p-4 bg-muted rounded-lg space-y-3">
-              <input
-                type="number"
-                placeholder="Amount (BDT)"
-                value={withdrawForm.amount}
-                onChange={(e) => setWithdrawForm({ ...withdrawForm, amount: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg border border-input bg-background text-sm"
-              />
+              <div>
+                <input
+                  type="number"
+                  placeholder="Amount (BDT)"
+                  value={withdrawForm.amount}
+                  onChange={(e) => setWithdrawForm({ ...withdrawForm, amount: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-input bg-background text-sm"
+                />
+                <p className="text-xs text-muted-foreground mt-1.5">
+                  সর্বনিম্ন উত্তোলন: ৳{withdrawConfig.minAmount.toLocaleString()}
+                  {withdrawConfig.feePercent > 0 && <> • ফি: {withdrawConfig.feePercent}%</>}
+                  {withdrawConfig.dailyLimit !== null && <> • দৈনিক সীমা: ৳{withdrawConfig.dailyLimit.toLocaleString()}</>}
+                  {" "}• উত্তোলনযোগ্য ব্যালেন্স: ৳{availableBalance.toLocaleString()}
+                </p>
+                {Number(withdrawForm.amount) > 0 && (() => {
+                  const { fee, net } = withdrawalFee(Number(withdrawForm.amount), withdrawConfig);
+                  return (
+                    <p className="text-xs mt-1 font-medium text-foreground">
+                      {fee > 0
+                        ? <>ফি: ৳{fee.toLocaleString()} • <span className="text-success">আপনি পাবেন: ৳{net.toLocaleString()}</span></>
+                        : <span className="text-success">আপনি পাবেন: ৳{net.toLocaleString()} (কোনো ফি নেই)</span>}
+                    </p>
+                  );
+                })()}
+              </div>
               <select
                 value={withdrawForm.method}
                 onChange={(e) => setWithdrawForm({ ...withdrawForm, method: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg border border-input bg-background text-sm"
               >
-                <option value="bkash">bKash</option>
-                <option value="nagad">Nagad</option>
-                <option value="bank">Bank Transfer</option>
+                {withdrawConfig.methods.map((m) => (
+                  <option key={m} value={m}>{WITHDRAWAL_METHOD_LABELS[m] || m}</option>
+                ))}
               </select>
               <input
                 placeholder="Payment details (account number)"
@@ -779,7 +822,9 @@ export default function ResellerDashboard() {
               <div key={w.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
                 <div>
                   <p className="font-medium text-foreground text-sm">৳{w.amount}</p>
-                  <p className="text-xs text-muted-foreground">{new Date(w.requested_at).toLocaleDateString()} • {w.payment_method}</p>
+                  <p className="text-xs text-muted-foreground">{new Date(w.requested_at).toLocaleDateString()} • {WITHDRAWAL_METHOD_LABELS[w.payment_method] || w.payment_method}</p>
+                  {w.net_amount != null && Number(w.fee_amount) > 0 && <p className="text-xs text-muted-foreground">ফি: ৳{Number(w.fee_amount).toLocaleString()} • প্রাপ্য: <span className="text-success font-medium">৳{Number(w.net_amount).toLocaleString()}</span></p>}
+                  {w.status === "rejected" && w.rejection_reason && <p className="text-xs text-destructive">কারণ: {w.rejection_reason}</p>}
                   {w.status === "paid" && w.transaction_id && <p className="text-xs font-mono text-success">TrxID: {w.transaction_id}</p>}
                 </div>
                 <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${

@@ -18,6 +18,7 @@ import CouponsTab from "@/components/admin/CouponsTab";
 import InventoryTab from "@/components/admin/InventoryTab";
 import ReviewsModerationTab from "@/components/admin/ReviewsModerationTab";
 import ResellerApplications from "@/components/admin/ResellerApplications";
+import WithdrawalSettings from "@/components/admin/WithdrawalSettings";
 import ResellerPayoutStats from "@/components/admin/ResellerPayoutStats";
 import InvoiceButton from "@/components/orders/InvoiceButton";
 import { ORDER_STATUSES, ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/lib/orderStatus";
@@ -1302,30 +1303,46 @@ function ResellersTab() {
   const handleWithdrawalStatus = async (id: string, status: string) => {
     const w = withdrawals.find((x) => x.id === id);
     if (!w) return;
+    // P8: status + money movement live in the review_withdrawal RPC
+    // (approve / reject / paid). It posts the withdrawal_release /
+    // withdrawal_paid ledger rows for held withdrawals; legacy rows
+    // (no ledger hold) just change status, exactly as before.
+    const action = status === "approved" ? "approve" : status === "paid" ? "paid" : "reject";
     let trxId: string | null = null;
+    let note: string | null = null;
     if (status === "paid") {
+      const payable = w.net_amount != null ? Number(w.net_amount) : Number(w.amount);
       const input = window.prompt(
-        `${(w.payment_method || "bKash/Nagad").toUpperCase()} (${w.payment_details || "নম্বর নেই"}) এ ৳${w.amount} পাঠানোর পর TrxID লিখুন:`,
+        `${(w.payment_method || "bKash/Nagad").toUpperCase()} (${w.payment_details || "নম্বর নেই"}) এ ৳${payable} পাঠানোর পর TrxID লিখুন:`,
         ""
       );
       if (input === null) return;
       trxId = input.trim();
       if (!trxId) return toast.error("TrxID দিতে হবে");
+      note = window.prompt(`Optional note for ${status}:`, "") || null;
+    } else if (status === "rejected") {
+      // Rejection reason is required (stored on the row, shown to the
+      // reseller, and written into the ledger release note).
+      const input = window.prompt("বাতিলের কারণ লিখুন (রিসেলার দেখতে পাবেন):", "");
+      if (input === null) return;
+      note = input.trim();
+      if (!note) return toast.error("বাতিলের কারণ আবশ্যক");
+    } else {
+      note = window.prompt(`Optional note for ${status}:`, "") || null;
     }
-    const note = window.prompt(`Optional note for ${status}:`, "") || null;
-    const update: any = { status };
-    if (status === "paid") {
-      update.processed_at = new Date().toISOString();
-      update.transaction_id = trxId;
-    }
-    const { error } = await supabase.from("reseller_withdrawals").update(update).eq("id", id);
+    const { error } = await (supabase as any).rpc("review_withdrawal", {
+      p_withdrawal_id: id,
+      p_action: action,
+      p_reason: action === "reject" ? note : null,
+      p_transaction_id: action === "paid" ? trxId : null,
+    });
     if (error) return toast.error(error.message);
     const notifMessage =
       status === "paid"
-        ? `৳${w.amount} আপনার ${w.payment_method || ""} নম্বরে পাঠানো হয়েছে। TrxID: ${trxId}`
+        ? `৳${w.net_amount != null ? w.net_amount : w.amount} আপনার ${w.payment_method || ""} নম্বরে পাঠানো হয়েছে। TrxID: ${trxId}`
         : status === "approved"
         ? `আপনার ৳${w.amount} উইথড্র রিকোয়েস্ট অনুমোদিত হয়েছে। শীঘ্রই টাকা পাঠানো হবে।`
-        : `আপনার ৳${w.amount} উইথড্র রিকোয়েস্ট বাতিল হয়েছে।${note ? " কারণ: " + note : ""}`;
+        : `আপনার ৳${w.amount} উইথড্র রিকোয়েস্ট বাতিল হয়েছে। কারণ: ${note}`;
     await supabase.from("notifications").insert({
       user_id: w.reseller_id,
       title: status === "paid" ? "টাকা পাঠানো হয়েছে 💸" : status === "approved" ? "উইথড্র অনুমোদিত" : "উইথড্র বাতিল",
@@ -1490,6 +1507,7 @@ function ResellersTab() {
 
       {activeSubTab === "withdrawals" && (
         <div className="space-y-4">
+          <WithdrawalSettings />
           <input
             type="text"
             value={withdrawalSearch}
@@ -1547,6 +1565,8 @@ function ResellersTab() {
                               <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
                                 <div className="flex-1 min-w-0">
                                   <p className="text-sm font-medium text-foreground break-words">৳{w.amount} • {w.payment_method || "—"}</p>
+                                  {w.net_amount != null && Number(w.fee_amount) > 0 && <p className="text-xs text-muted-foreground">ফি: ৳{Number(w.fee_amount).toLocaleString()} • পরিশোধযোগ্য: <span className="text-success font-medium">৳{Number(w.net_amount).toLocaleString()}</span></p>}
+                                  {w.status === "rejected" && w.rejection_reason && <p className="text-xs text-destructive">বাতিলের কারণ: {w.rejection_reason}</p>}
                                   {w.payment_details && <p className="text-xs text-muted-foreground break-words">{w.payment_details}</p>}
                                   <p className="text-[11px] sm:text-xs text-muted-foreground mt-0.5">Req: {new Date(w.requested_at).toLocaleString()}</p>
                                   {w.processed_at && <p className="text-[11px] sm:text-xs text-muted-foreground">Done: {new Date(w.processed_at).toLocaleString()}</p>}
