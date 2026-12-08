@@ -454,6 +454,14 @@ export default function TrackOrder() {
                         View <ExternalLink className="w-3 h-3" />
                       </Link>
                     )}
+                    {effectiveStatus === "delivered" && it.slug && (
+                      <Link
+                        to={`/product/${it.slug}#reviews`}
+                        className="mt-1 block text-xs font-semibold text-accent hover:underline"
+                      >
+                        ⭐ রিভিউ দিন
+                      </Link>
+                    )}
                   </div>
                 </div>
               ))}

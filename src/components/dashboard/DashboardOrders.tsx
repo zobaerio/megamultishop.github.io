@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Loader2, Package, ChevronDown, CheckCircle2 } from "lucide-react";
 import InvoiceButton from "@/components/orders/InvoiceButton";
@@ -54,6 +55,7 @@ export default function DashboardOrders({ userId }: { userId: string }) {
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [items, setItems] = useState<Record<string, any[]>>({});
+  const [slugs, setSlugs] = useState<Record<string, string>>({});
 
   useEffect(() => {
     (async () => {
@@ -73,6 +75,15 @@ export default function DashboardOrders({ userId }: { userId: string }) {
     if (!items[orderId]) {
       const { data } = await supabase.from("order_items").select("*").eq("order_id", orderId);
       setItems((prev) => ({ ...prev, [orderId]: data ?? [] }));
+      const pids = [...new Set((data ?? []).map((i: any) => i.product_id).filter(Boolean))];
+      if (pids.length) {
+        const { data: prods } = await supabase.from("products").select("id, slug").in("id", pids);
+        setSlugs((prev) => {
+          const next = { ...prev };
+          (prods ?? []).forEach((p: any) => { next[p.id] = p.slug; });
+          return next;
+        });
+      }
     }
   };
 
@@ -140,6 +151,14 @@ export default function DashboardOrders({ userId }: { userId: string }) {
                           {it.product_name}
                           {it.selected_size ? ` (${it.selected_size})` : ""} × {it.quantity}
                         </span>
+                        {["delivered", "completed"].includes(order.order_status) && it.product_id && slugs[it.product_id] && (
+                          <Link
+                            to={`/product/${slugs[it.product_id]}#reviews`}
+                            className="shrink-0 text-xs font-semibold text-accent hover:underline"
+                          >
+                            ⭐ রিভিউ দিন
+                          </Link>
+                        )}
                       </span>
                       <span className="text-muted-foreground flex-shrink-0">
                         ৳{Number(it.price * it.quantity).toLocaleString("en-US")}

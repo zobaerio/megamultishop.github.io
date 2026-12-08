@@ -521,6 +521,19 @@ function ReviewsSection({ productId }: { productId: string }) {
   const avgRating = reviews.length > 0
     ? (reviews.reduce((s, r) => s + r.rating, 0) / reviews.length).toFixed(1)
     : "0";
+  const myReview = user ? reviews.find((r: any) => r.user_id === user.id) : undefined;
+
+  // Arriving from a review request (TrackOrder / notification): jump
+  // straight to this section.
+  useEffect(() => {
+    if (window.location.hash === "#reviews") {
+      const t = setTimeout(
+        () => document.getElementById("reviews")?.scrollIntoView({ behavior: "smooth" }),
+        500
+      );
+      return () => clearTimeout(t);
+    }
+  }, []);
 
   const handleSubmit = async () => {
     if (!user) { toast.error("Please login to submit a review"); return; }
@@ -555,7 +568,7 @@ function ReviewsSection({ productId }: { productId: string }) {
   };
 
   return (
-    <section className="mb-12">
+    <section className="mb-12" id="reviews">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-lg font-display font-bold text-foreground">
           Customer Reviews ({reviews.length})
@@ -573,6 +586,17 @@ function ReviewsSection({ productId }: { productId: string }) {
       </div>
 
       {/* Submit Review Form */}
+      {myReview ? (
+        <div className="bg-card border border-border rounded-lg p-4 mb-4 w-full text-center">
+          <p className="text-sm font-semibold text-foreground">✓ আপনি এই পণ্যে ইতিমধ্যে রিভিউ দিয়েছেন</p>
+          <div className="flex justify-center mt-2">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Star key={i} className={`w-4 h-4 ${i < myReview.rating ? "fill-accent text-accent" : "text-border"}`} />
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground mt-2">আপনার মতামতের জন্য ধন্যবাদ!</p>
+        </div>
+      ) : (
       <div className="bg-card border border-border rounded-lg p-4 mb-4 w-full">
         <p className="text-sm font-medium text-foreground mb-2">Rate this product</p>
         <div className="flex items-center gap-1 mb-3">
@@ -641,6 +665,7 @@ function ReviewsSection({ productId }: { productId: string }) {
           Submit Review
         </button>
       </div>
+      )}
 
       {/* Reviews List */}
       {isLoading ? (
