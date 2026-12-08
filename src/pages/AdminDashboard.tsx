@@ -8,7 +8,7 @@ import {
   Package, ShoppingCart, Users, DollarSign, LogOut, Image,
   UserCheck, Plus, Pencil, Trash2, X, Check, XCircle, Bell,
   ChevronLeft, Upload, Search, CheckSquare, Square,
-  Loader2, MessageSquare, ExternalLink, CreditCard, Ticket, Boxes, LifeBuoy
+  Loader2, MessageSquare, ExternalLink, CreditCard, Ticket, Boxes, LifeBuoy, BarChart3
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import BackButton from "@/components/ui/BackButton";
@@ -16,6 +16,7 @@ import ImportProductDialog from "@/components/import/ImportProductDialog";
 import UniversalImportDialog from "@/components/import/UniversalImportDialog";
 import CouponsTab from "@/components/admin/CouponsTab";
 import InventoryTab from "@/components/admin/InventoryTab";
+import AnalyticsTab from "@/components/admin/AnalyticsTab";
 import ReviewsModerationTab from "@/components/admin/ReviewsModerationTab";
 import SupportTicketsTab from "@/components/admin/SupportTicketsTab";
 import ResellerApplications from "@/components/admin/ResellerApplications";
@@ -28,7 +29,7 @@ import ResellerPayoutStats from "@/components/admin/ResellerPayoutStats";
 import InvoiceButton from "@/components/orders/InvoiceButton";
 import { ORDER_STATUSES, ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/lib/orderStatus";
 
-type Tab = "dashboard" | "products" | "inventory" | "orders" | "payments" | "coupons" | "banners" | "resellers" | "notifications" | "reviews" | "support";
+type Tab = "dashboard" | "analytics" | "products" | "inventory" | "orders" | "payments" | "coupons" | "banners" | "resellers" | "notifications" | "reviews" | "support";
 
 
 export default function AdminDashboard() {
@@ -63,6 +64,7 @@ export default function AdminDashboard() {
 
   const tabs = [
     { id: "dashboard" as Tab, label: "Dashboard", icon: DollarSign },
+    { id: "analytics" as Tab, label: "Analytics", icon: BarChart3 },
     { id: "products" as Tab, label: "Products", icon: Package },
     { id: "inventory" as Tab, label: "Inventory", icon: Boxes },
     { id: "orders" as Tab, label: "Orders", icon: ShoppingCart },
@@ -114,6 +116,7 @@ export default function AdminDashboard() {
 
         <div className="p-3 sm:p-6">
           {activeTab === "dashboard" && <DashboardTab />}
+          {activeTab === "analytics" && <AnalyticsTab />}
           {activeTab === "products" && <ProductsTab />}
           {activeTab === "inventory" && <InventoryTab />}
           {activeTab === "orders" && <OrdersTab />}
