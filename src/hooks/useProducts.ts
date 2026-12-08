@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Product } from "@/types";
 import { normalizeSpecs } from "@/lib/productExtras";
+import { normalizePriceTiers } from "@/lib/pricing";
 
 // ShopBase serves product images from /public/uploads/shop/products/ — the
 // /images/product/ variant 404s, so normalize any legacy URL to the live path.
@@ -40,6 +41,9 @@ export function mapDbProduct(p: any): Product {
     tags: Array.isArray(p.tags) ? p.tags.filter((t: unknown) => typeof t === "string" && t.trim()) : [],
     warrantyInfo: p.warranty_info ?? null,
     returnInfo: p.return_info ?? null,
+    // Step 16 wholesale tiers — absent before migration
+    // 20261208350000, in which case the product has no tiers.
+    priceTiers: normalizePriceTiers(p.price_tiers),
   };
 }
 
@@ -64,7 +68,7 @@ export function useProductsByReseller(resellerId: string | null) {
 // Light column set for list views: everything a card/grid needs, without the
 // long description text (the detail page fetches its own full row by slug).
 const LIST_COLUMNS =
-  "id,name,slug,price,discount_price,stock,category,images,rating,review_count,sizes,brand,brand_id,shop_name,reseller_id,created_at,product_type,source_platform,source_url,affiliate_url,button_text,tags";
+  "id,name,slug,price,discount_price,stock,category,images,rating,review_count,sizes,brand,brand_id,shop_name,reseller_id,created_at,product_type,source_platform,source_url,affiliate_url,button_text,tags,price_tiers";
 // Pre-step-9 column set: if the brands migration has not been applied
 // yet, selecting brand/brand_id would error and empty the whole shop —
 // fetchAllProducts falls back to this set in that case. (tags, added in

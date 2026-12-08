@@ -7,6 +7,9 @@ import { useAuth } from "@/context/AuthContext";
 import ProductCard from "@/components/product/ProductCard";
 import ProductQA from "@/components/product/ProductQA";
 import BoughtTogether from "@/components/product/BoughtTogether";
+import SubscriptionBox from "@/components/product/SubscriptionBox";
+import { baseUnitPrice, tierForQty } from "@/lib/pricing";
+import { useCurrency } from "@/context/CurrencyContext";
 import { parseProductVideo } from "@/lib/productExtras";
 import { fetchVerifiedReviewers } from "@/lib/verifiedPurchase";
 import { useState, useEffect, useCallback } from "react";
@@ -23,6 +26,7 @@ export default function ProductDetail() {
   const { slug } = useParams<{ slug: string }>();
   const { product, loading } = useProductBySlug(slug || "");
   const { addToCart } = useCart();
+  const { display, isConverted } = useCurrency();
   const { user, isReseller } = useAuth();
   const wishlist = useWishlist();
   const [qty, setQty] = useState(1);
@@ -394,7 +398,45 @@ export default function ProductDetail() {
               <span className="font-display text-3xl font-extrabold text-foreground sm:text-4xl">৳{product.price.toLocaleString("en-IN")}</span>
             )}
             <p className="mt-1 text-xs text-muted-foreground">সেরা দাম • ক্যাশ অন ডেলিভারি উপলব্ধ</p>
+            {isConverted && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                ≈ {display(product.discountPrice || product.price)} (আনুমানিক — শুধু দেখার জন্য; পেমেন্ট হবে ৳ টাকায়)
+              </p>
+            )}
           </div>
+
+          {/* Step 16: wholesale quantity price breaks — shown only
+              when the admin has set real tiers for this product. */}
+          {product.priceTiers && product.priceTiers.length > 0 && (
+            <div className="mb-4 rounded-2xl border border-border bg-card p-4">
+              <p className="mb-2 text-sm font-bold text-foreground">📦 পাইকারি দাম (বেশি কিনলে কম দাম)</p>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-muted-foreground">
+                    <th className="pb-1 font-medium">পরিমাণ</th>
+                    <th className="pb-1 font-medium">প্রতি পিস</th>
+                    <th className="pb-1 text-right font-medium">সাশ্রয়</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {product.priceTiers.map((tier) => (
+                    <tr key={tier.minQty} className="border-t border-border/60">
+                      <td className="py-1.5">{tier.minQty}+ পিস</td>
+                      <td className="py-1.5 font-semibold text-primary">৳{tier.unitPrice.toLocaleString("en-IN")}</td>
+                      <td className="py-1.5 text-right text-muted-foreground">
+                        {Math.max(0, Math.round(((baseUnitPrice(product) - tier.unitPrice) / baseUnitPrice(product)) * 100))}% কম
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {tierForQty(product, qty) && (
+                <p className="mt-2 rounded-lg bg-success/10 px-2.5 py-1.5 text-xs font-medium text-success">
+                  ✓ {qty} পিসে পাইকারি দাম প্রযোজ্য: প্রতি পিস ৳{tierForQty(product, qty)!.unitPrice.toLocaleString("en-IN")}
+                </p>
+              )}
+            </div>
+          )}
 
           <p className="mb-4 whitespace-pre-line break-words text-sm text-muted-foreground [overflow-wrap:anywhere]">{product.description}</p>
 
@@ -516,6 +558,8 @@ export default function ProductDetail() {
               </li>
             </ul>
           </div>
+
+          <SubscriptionBox product={product} quantity={qty} selectedSize={selectedSize} />
         </div>
       </div>
 

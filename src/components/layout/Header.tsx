@@ -15,15 +15,20 @@ import {
   LogOut,
   LayoutDashboard,
   User,
+  Globe,
+  Gift,
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
+import { useCurrency } from "@/context/CurrencyContext";
+import type { DisplayCurrency } from "@/lib/enterprise";
 import { categories } from "@/data/categories";
 import ImageSearchDialog from "@/components/search/ImageSearchDialog";
 import AppDownloadButton from "@/components/layout/AppDownloadButton";
 
 export default function Header() {
   const { totalItems } = useCart();
+  const { currency, setCurrency, available } = useCurrency();
   const { user, isAdmin, signOut } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -112,6 +117,24 @@ export default function Header() {
             সারাদেশে ক্যাশ অন ডেলিভারি
           </p>
           <div className="flex items-center gap-4 font-medium">
+            {available.length > 1 && (
+              <label className="flex items-center gap-1 text-white/85" title="শুধু দাম দেখার জন্য — পেমেন্ট সবসময় ৳ টাকায়">
+                <Globe className="h-3.5 w-3.5" />
+                <select
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value as DisplayCurrency)}
+                  className="rounded bg-white/10 px-1 py-0.5 text-xs text-white focus:outline-none [&>option]:text-foreground"
+                  aria-label="Display currency"
+                >
+                  {available.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <Link to="/gift-cards" className="flex items-center gap-1 text-white/85 transition-colors hover:text-white">
+              <Gift className="h-3.5 w-3.5" /> Gift Cards
+            </Link>
             <Link to="/track-order" className="flex items-center gap-1 text-white/85 transition-colors hover:text-white">
               <PackageSearch className="h-3.5 w-3.5" /> Track Order
             </Link>

@@ -7,6 +7,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { CartProvider } from "@/context/CartContext";
 import CartSync from "@/components/cart/CartSync";
+import { CurrencyProvider } from "@/context/CurrencyContext";
+import SubscriptionReminderRunner from "@/components/account/SubscriptionReminderRunner";
 import AnalyticsTracker from "@/components/analytics/AnalyticsTracker";
 import { CompareProvider } from "@/context/CompareContext";
 import { AuthProvider } from "@/context/AuthContext";
@@ -39,6 +41,7 @@ const TrackOrder = lazy(() => import("./pages/TrackOrder"));
 const MyAccount = lazy(() => import("./pages/MyAccount"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Wishlist = lazy(() => import("./pages/Wishlist"));
+const GiftCards = lazy(() => import("./pages/GiftCards"));
 const AboutUs = lazy(() => import("./pages/AboutUs"));
 const ContactUs = lazy(() => import("./pages/ContactUs"));
 const ShopPage = lazy(() => import("./pages/ShopPage"));
@@ -73,6 +76,8 @@ const App = () => (
         <AuthProvider>
           <CartProvider>
             <CartSync />
+            <SubscriptionReminderRunner />
+            <CurrencyProvider>
             <CompareProvider>
             <Toaster />
             <Sonner />
@@ -166,6 +171,7 @@ const App = () => (
                             }
                           />
                           <Route path="/wishlist" element={<Wishlist />} />
+                          <Route path="/gift-cards" element={<GiftCards />} />
 
                           <Route path="/about" element={<AboutUs />} />
                           <Route path="/contact" element={<ContactUs />} />
@@ -190,6 +196,7 @@ const App = () => (
               />
             </Routes>
             </CompareProvider>
+            </CurrencyProvider>
           </CartProvider>
         </AuthProvider>
       </BrowserRouter>

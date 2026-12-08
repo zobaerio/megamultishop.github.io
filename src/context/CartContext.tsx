@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { CartItem, Product } from "@/types";
+import { unitPriceFor } from "@/lib/pricing";
 
 interface CartContextType {
   items: CartItem[];
@@ -62,8 +63,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
   const subtotal = items.reduce((sum, i) => {
-    const price = i.product.discountPrice || i.product.price;
-    return sum + price * i.quantity;
+    // Step 16: wholesale tiers — the unit price depends on the line
+    // quantity and always comes from the live product row.
+    return sum + unitPriceFor(i.product, i.quantity) * i.quantity;
   }, 0);
 
   return (

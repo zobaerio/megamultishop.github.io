@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Trash2, Minus, Plus, ShoppingCart } from "lucide-react";
 import { useCart } from "@/context/CartContext";
+import { baseUnitPrice, tierForQty, unitPriceFor } from "@/lib/pricing";
 import BackButton from "@/components/ui/BackButton";
 
 export default function Cart() {
@@ -50,14 +51,26 @@ export default function Cart() {
                   <span className="text-xs text-muted-foreground">Size: {selectedSize}</span>
                 )}
                 <div className="text-sm mt-1">
-                  {product.discountPrice ? (
-                    <>
-                      <span className="font-bold text-primary">৳{product.discountPrice}</span>
-                      <span className="text-muted-foreground line-through text-xs ml-1">৳{product.price}</span>
-                    </>
-                  ) : (
-                    <span className="font-bold">৳{product.price}</span>
-                  )}
+                  {(() => {
+                    const unit = unitPriceFor(product, quantity);
+                    const tier = tierForQty(product, quantity);
+                    return (
+                      <>
+                        <span className="font-bold text-primary">৳{unit.toLocaleString("en-IN")}</span>
+                        {unit < baseUnitPrice(product) && (
+                          <span className="text-muted-foreground line-through text-xs ml-1">৳{baseUnitPrice(product).toLocaleString("en-IN")}</span>
+                        )}
+                        <span className="text-muted-foreground text-xs ml-1">
+                          × {quantity} = ৳{(unit * quantity).toLocaleString("en-IN")}
+                        </span>
+                        {tier && (
+                          <span className="ml-2 rounded-full bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
+                            পাইকারি দাম ({tier.minQty}+)
+                          </span>
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
                 <div className="flex items-center justify-between mt-2">
                   <div className="flex items-center border border-border rounded">

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ShoppingCart, Star, Heart, Package, ExternalLink, Eye, ArrowLeftRight } from "lucide-react";
 import { Product } from "@/types";
 import { useCart } from "@/context/CartContext";
+import { useCurrency } from "@/context/CurrencyContext";
 import { useCompare } from "@/context/CompareContext";
 import QuickView from "@/components/product/QuickView";
 import { toast } from "sonner";
@@ -22,6 +23,7 @@ const isNew = (createdAt: string) => {
 
 export default function ProductCard({ product, isWishlisted, onToggleWishlist }: ProductCardProps) {
   const { addToCart } = useCart();
+  const { display, isConverted } = useCurrency();
   const { toggleCompare, isInCompare } = useCompare();
   const [imgError, setImgError] = useState(false);
   const [quickViewOpen, setQuickViewOpen] = useState(false);
@@ -186,6 +188,9 @@ export default function ProductCard({ product, isWishlisted, onToggleWishlist }:
               </div>
             ) : (
               <span className="text-[15px] font-extrabold text-foreground sm:text-base">৳{price.toLocaleString("en-IN")}</span>
+            )}
+            {isConverted && (
+              <p className="text-[11px] leading-tight text-muted-foreground">≈ {display(price)} আনুমানিক</p>
             )}
           </div>
           {product.stock > 0 && (

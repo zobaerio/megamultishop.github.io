@@ -24,6 +24,8 @@ import {
   zoneOfDistrict,
   type DeliveryConfig,
 } from "@/lib/delivery";
+import { unitPriceFor } from "@/lib/pricing";
+import { quoteGiftCard } from "@/lib/enterprise";
 
 type City = "dhaka" | "outside-dhaka";
 type PaymentMethod = "bkash" | "nagad" | "bank" | "cod";
@@ -89,6 +91,14 @@ export default function Checkout() {
   const [loyaltyInput, setLoyaltyInput] = useState("");
   const [loyalty, setLoyalty] = useState<{ points: number; discount: number } | null>(null);
   const [loyaltyLoading, setLoyaltyLoading] = useState(false);
+  // Step 16: gift card. The applied amount here is only a QUOTE from
+  // the gift_card_quote RPC — at order insert the
+  // trg_clamp_gift_card_redemption trigger re-clamps it to the card's
+  // real balance, so a tampered client can never spend more than the
+  // card holds.
+  const [giftCardInput, setGiftCardInput] = useState("");
+  const [giftCard, setGiftCard] = useState<{ code: string; amount: number; balance: number } | null>(null);
+  const [giftCardLoading, setGiftCardLoading] = useState(false);
 
   // Capture referral code from URL or localStorage
   const [referralCode, setReferralCode] = useState("");
@@ -168,9 +178,10 @@ export default function Checkout() {
   const discount = coupon ? coupon.amount : 0;
   const deliveryDiscount = coupon ? coupon.deliveryDiscount : 0;
   const loyaltyDiscount = loyalty ? loyalty.discount : 0;
+  const giftCardDiscount = giftCard ? giftCard.amount : 0;
   const total = Math.max(
     0,
-    subtotal - discount - bundleDiscount - loyaltyDiscount + (deliveryCharge - deliveryDiscount)
+    subtotal - discount - bundleDiscount - loyaltyDiscount - giftCardDiscount + (deliveryCharge - deliveryDiscount)
   );
 
   const applyCoupon = async () => {
@@ -187,7 +198,7 @@ export default function Checkout() {
       _items: items.map((i) => ({
         product_id: i.product.id,
         category: i.product.category,
-        unit_price: i.product.discountPrice || i.product.price,
+        unit_price: unitPriceFor(i.product, i.quantity),
         quantity: i.quantity,
       })),
     });
@@ -245,6 +256,34 @@ export default function Checkout() {
     }
     setLoyalty({ points: quote.points, discount: quote.discount });
     toast.success(`${quote.points} পয়েন্ট প্রয়োগ হয়েছে — ৳${quote.discount} ছাড়!`);
+  };
+
+  const applyGiftCard = async () => {
+    const code = giftCardInput.trim().toUpperCase();
+    if (!code) return;
+    setGiftCardLoading(true);
+    const quote = await quoteGiftCard(code);
+    setGiftCardLoading(false);
+    if (!quote) {
+      toast.error("গিফট কার্ড এখন ব্যবহার করা যাচ্ছে না");
+      return;
+    }
+    if (quote.status === "pending") return toast.error("এই কার্ডের পেমেন্ট এখনো যাচাই হয়নি — কার্ড চালু হলে ব্যবহার করা যাবে");
+    if (quote.status === "expired") return toast.error("এই গিফট কার্ডের মেয়াদ শেষ হয়ে গেছে");
+    if (quote.status === "deactivated") return toast.error("এই গিফট কার্ডটি বন্ধ আছে");
+    if (quote.status !== "active" || quote.balance <= 0) {
+      return toast.error("গিফট কার্ড কোডটি সঠিক নয় অথবা ব্যালেন্স নেই");
+    }
+    // Quote only: cap at what's left to pay right now. The server
+    // re-clamps against the live balance at order insert.
+    const payable = Math.max(
+      0,
+      subtotal - discount - bundleDiscount - loyaltyDiscount + (deliveryCharge - deliveryDiscount)
+    );
+    const amount = Math.min(quote.balance, payable);
+    if (amount <= 0) return toast.error("এই অর্ডারে গিফট কার্ড ব্যবহারের সুযোগ নেই");
+    setGiftCard({ code, amount, balance: quote.balance });
+    toast.success(`গিফট কার্ড প্রয়োগ হয়েছে — ৳${amount} কাটা হবে!`);
   };
 
   const removeBundle = () => {
@@ -354,9 +393,22 @@ export default function Checkout() {
         estimated_delivery_from: toISODate(addDays(now, etaWindow.min)),
         estimated_delivery_to: toISODate(addDays(now, etaWindow.max)),
       };
+      // Step 16 columns (migration 20261208350000): the gift-card
+      // request. gift_card_amount is re-clamped server-side by
+      // trg_clamp_gift_card_redemption — what is sent here is the
+      // customer's claim, never the final word.
+      const step16Payload = {
+        gift_card_code: giftCard ? giftCard.code : null,
+        gift_card_amount: giftCard ? giftCard.amount : 0,
+      };
       let { error: orderError } = await supabase
         .from("orders")
-        .insert({ id: newOrderId, ...orderPayload, ...step12Payload } as any);
+        .insert({ id: newOrderId, ...orderPayload, ...step12Payload, ...step16Payload } as any);
+      if (orderError) {
+        ({ error: orderError } = await supabase
+          .from("orders")
+          .insert({ id: newOrderId, ...orderPayload, ...step12Payload } as any));
+      }
       if (orderError) {
         ({ error: orderError } = await supabase
           .from("orders")
@@ -373,7 +425,9 @@ export default function Checkout() {
         product_id: item.product.id,
         product_name: item.product.name + (item.selectedSize ? ` (${item.selectedSize})` : ''),
         quantity: item.quantity,
-        price: (item.product.discountPrice || item.product.price) * item.quantity,
+        // Step 16: order_items.price stays unit × quantity, with the
+        // unit price tier-aware (wholesale price breaks).
+        price: unitPriceFor(item.product, item.quantity) * item.quantity,
         selected_size: item.selectedSize || null,
         // The exact gallery image the customer picked — admin packs this variant.
         selected_image: item.selectedImage || item.product.images?.[0] || null,
@@ -391,7 +445,7 @@ export default function Checkout() {
         items: items.map((i) => ({
           id: i.product.id,
           name: i.product.name,
-          price: i.product.discountPrice || i.product.price,
+          price: unitPriceFor(i.product, i.quantity),
           quantity: i.quantity,
         })),
       });
@@ -404,7 +458,7 @@ export default function Checkout() {
       const origin = typeof window !== "undefined" ? window.location.origin : "";
       const orderItemsText = items
         .map((i) => {
-          const line = `• ${i.product.name}${i.selectedSize ? ` (${i.selectedSize})` : ''} x${i.quantity} = ৳${(i.product.discountPrice || i.product.price) * i.quantity}`;
+          const line = `• ${i.product.name}${i.selectedSize ? ` (${i.selectedSize})` : ''} x${i.quantity} = ৳${unitPriceFor(i.product, i.quantity) * i.quantity}`;
           const chosenImage = i.selectedImage || i.product.images?.[0];
           const img = chosenImage ? `\n  🖼️ ছবি (এই ডিজাইনটাই দিতে হবে): ${chosenImage}` : "";
           const link = i.product.slug ? `\n  🔗 ${origin}/product/${i.product.slug}` : "";
@@ -431,6 +485,7 @@ export default function Checkout() {
         (discount > 0 ? `🎟️ Coupon ${coupon?.code}: -৳${discount}\n` : "") +
         (bundleDiscount > 0 ? `📦 Bundle${bundleName ? ` (${bundleName})` : ""}: -৳${bundleDiscount}\n` : "") +
         (loyaltyDiscount > 0 ? `🪙 Loyalty points (${loyalty?.points}): -৳${loyaltyDiscount}\n` : "") +
+        (giftCardDiscount > 0 ? `🎁 Gift Card (${giftCard?.code}): -৳${giftCardDiscount}\n` : "") +
         `🚚 Delivery: ৳${deliveryCharge - deliveryDiscount}${deliveryDiscount > 0 ? " (ফ্রি ডেলিভারি কুপন)" : ""}\n` +
         `🗓️ *আনুমানিক ডেলিভারি:* ${etaWindow.min}–${etaWindow.max} দিন\n` +
         `✅ *Total: ৳${total}*`;
@@ -609,7 +664,7 @@ export default function Checkout() {
               {items.map(({ product, quantity, selectedSize }) => (
                 <div key={`${product.id}-${selectedSize || ''}`} className="flex justify-between text-sm">
                   <span className="text-muted-foreground truncate mr-2">{product.name}{selectedSize ? ` (${selectedSize})` : ''} x{quantity}</span>
-                  <span className="font-medium whitespace-nowrap">৳{(product.discountPrice || product.price) * quantity}</span>
+                  <span className="font-medium whitespace-nowrap">৳{unitPriceFor(product, quantity) * quantity}</span>
                 </div>
               ))}
             </div>
@@ -627,6 +682,25 @@ export default function Checkout() {
                 </button>
               )}
             </div>
+            <div className="flex gap-2 mb-4">
+              <input type="text" value={giftCardInput} onChange={(e) => setGiftCardInput(e.target.value)}
+                placeholder="গিফট কার্ড কোড" maxLength={20}
+                className="flex-1 px-3 py-2 rounded-lg border border-input bg-background text-foreground text-sm uppercase focus:outline-none focus:ring-2 focus:ring-ring" />
+              {giftCard ? (
+                <button type="button" onClick={() => { setGiftCard(null); setGiftCardInput(""); }}
+                  className="px-3 py-2 rounded-lg border border-border text-sm font-medium">বাতিল</button>
+              ) : (
+                <button type="button" onClick={applyGiftCard} disabled={giftCardLoading}
+                  className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-bold disabled:opacity-50">
+                  {giftCardLoading ? "..." : "প্রয়োগ"}
+                </button>
+              )}
+            </div>
+            {giftCard && (
+              <p className="-mt-2 mb-4 text-xs text-muted-foreground">
+                🎁 কার্ড ব্যালেন্স ৳{giftCard.balance} — এই অর্ডারে ৳{giftCard.amount} ব্যবহার হবে
+              </p>
+            )}
             {bundleId && (
               <div className="mb-4 rounded-lg border border-border bg-muted/30 px-3 py-2.5 text-sm">
                 <div className="flex items-center justify-between gap-2">
@@ -679,6 +753,11 @@ export default function Checkout() {
               {loyaltyDiscount > 0 && (
                 <div className="flex justify-between text-primary font-medium">
                   <span>Loyalty Points ({loyalty?.points})</span><span>-৳{loyaltyDiscount}</span>
+                </div>
+              )}
+              {giftCardDiscount > 0 && (
+                <div className="flex justify-between text-primary font-medium">
+                  <span>Gift Card ({giftCard?.code})</span><span>-৳{giftCardDiscount}</span>
                 </div>
               )}
               <div className="flex justify-between">

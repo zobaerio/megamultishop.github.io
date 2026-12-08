@@ -109,6 +109,7 @@ export default function Footer() {
             <ul className="space-y-2 text-sm">
               <li><Link to="/products" className="transition-colors hover:text-amber-400">All Products</Link></li>
               <li><Link to="/brands" className="transition-colors hover:text-amber-400">Brands (ব্র্যান্ড)</Link></li>
+              <li><Link to="/gift-cards" className="transition-colors hover:text-amber-400">Gift Cards (গিফট কার্ড)</Link></li>
               <li><Link to="/products?category=womens-clothing" className="transition-colors hover:text-amber-400">মেয়েদের পোশাক</Link></li>
               <li><Link to="/products?category=mens-clothing" className="transition-colors hover:text-amber-400">ছেলেদের পোশাক</Link></li>
               <li><Link to="/products?category=gents-winter" className="transition-colors hover:text-amber-400">জেন্টস উইন্টার</Link></li>

@@ -37,6 +37,13 @@ export interface Product {
   tags?: string[];
   warrantyInfo?: string | null;
   returnInfo?: string | null;
+  /** Step 16 wholesale quantity tiers (products.price_tiers, migration 20261208350000). */
+  priceTiers?: PriceTier[];
+}
+
+export interface PriceTier {
+  minQty: number;
+  unitPrice: number;
 }
 
 export interface CartItem {

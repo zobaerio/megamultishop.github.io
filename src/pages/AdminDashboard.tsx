@@ -8,7 +8,7 @@ import {
   Package, ShoppingCart, Users, DollarSign, LogOut, Image,
   UserCheck, Plus, Pencil, Trash2, X, Check, XCircle, Bell,
   ChevronLeft, Upload, Search, CheckSquare, Square,
-  Loader2, MessageSquare, ExternalLink, CreditCard, Ticket, Boxes, LifeBuoy, BarChart3, Tag, Megaphone, Truck
+  Loader2, MessageSquare, ExternalLink, CreditCard, Ticket, Boxes, LifeBuoy, BarChart3, Tag, Megaphone, Truck, Gift, Store
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import BackButton from "@/components/ui/BackButton";
@@ -22,6 +22,9 @@ import ReviewsModerationTab from "@/components/admin/ReviewsModerationTab";
 import SupportTicketsTab from "@/components/admin/SupportTicketsTab";
 import BrandsTab from "@/components/admin/BrandsTab";
 import DeliverySettings from "@/components/admin/DeliverySettings";
+import EnterpriseTab from "@/components/admin/EnterpriseTab";
+import PosTab from "@/components/admin/PosTab";
+import { normalizePriceTiers, tiersToJson } from "@/lib/pricing";
 import { COURIERS, formatEtaBn } from "@/lib/delivery";
 import BrandSelect from "@/components/product/BrandSelect";
 import { normalizeSpecs, parseTagsInput } from "@/lib/productExtras";
@@ -35,7 +38,7 @@ import ResellerPayoutStats from "@/components/admin/ResellerPayoutStats";
 import InvoiceButton from "@/components/orders/InvoiceButton";
 import { ORDER_STATUSES, ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/lib/orderStatus";
 
-type Tab = "dashboard" | "analytics" | "products" | "inventory" | "orders" | "delivery" | "payments" | "coupons" | "marketing" | "brands" | "banners" | "resellers" | "notifications" | "reviews" | "support";
+type Tab = "dashboard" | "analytics" | "products" | "inventory" | "orders" | "delivery" | "payments" | "coupons" | "marketing" | "brands" | "enterprise" | "pos" | "banners" | "resellers" | "notifications" | "reviews" | "support";
 
 
 export default function AdminDashboard() {
@@ -79,6 +82,8 @@ export default function AdminDashboard() {
     { id: "coupons" as Tab, label: "Coupons", icon: Ticket },
     { id: "marketing" as Tab, label: "Marketing", icon: Megaphone },
     { id: "brands" as Tab, label: "Brands", icon: Tag },
+    { id: "enterprise" as Tab, label: "Enterprise", icon: Gift },
+    { id: "pos" as Tab, label: "POS", icon: Store },
 
     { id: "banners" as Tab, label: "Banners", icon: Image },
     { id: "resellers" as Tab, label: "Resellers", icon: UserCheck },
@@ -134,6 +139,8 @@ export default function AdminDashboard() {
           {activeTab === "coupons" && <CouponsTab />}
           {activeTab === "marketing" && <MarketingTab />}
           {activeTab === "brands" && <BrandsTab />}
+          {activeTab === "enterprise" && <EnterpriseTab />}
+          {activeTab === "pos" && <PosTab />}
 
           {activeTab === "banners" && <BannersTab />}
           {activeTab === "resellers" && <ResellersTab />}
@@ -343,6 +350,8 @@ function ProductsTab() {
   const [editing, setEditing] = useState<any>(null);
   const [form, setForm] = useState({ name: "", slug: "", price: "", discount_price: "", stock: "", category: "", description: "", sizes: "", copies: "1", brand_id: "", video_url: "", tags: "", warranty_info: "", return_info: "" });
   const [specRows, setSpecRows] = useState<{ label: string; value: string }[]>([]);
+  // Step 16: wholesale quantity price tiers (products.price_tiers jsonb).
+  const [tierRows, setTierRows] = useState<{ minQty: string; unitPrice: string }[]>([]);
   const [brandName, setBrandName] = useState<string | null>(null);
   const [imageFiles, setImageFiles] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -373,6 +382,7 @@ function ProductsTab() {
   const resetForm = () => {
     setForm({ name: "", slug: "", price: "", discount_price: "", stock: "", category: "", description: "", sizes: "", copies: "1", brand_id: "", video_url: "", tags: "", warranty_info: "", return_info: "" });
     setSpecRows([]);
+    setTierRows([]);
     setBrandName(null);
     setImageFiles([]);
     setEditing(null);
@@ -464,10 +474,27 @@ function ProductsTab() {
         .in("id", ids);
       if (error) toast.warning("ভিডিও/স্পেসিফিকেশন/ট্যাগ সেভ হয়নি — product extras মাইগ্রেশন প্রয়োগ বাকি থাকতে পারে");
     };
+    // Step 16: wholesale price tiers (products.price_tiers jsonb,
+    // migration 20261208350000) — same best-effort second-step pattern.
+    // Runs when tier rows are filled, or when editing a product that
+    // already had tiers (so clearing them works too).
+    const cleanTiers = tiersToJson(normalizePriceTiers(
+      tierRows.map((r) => ({ minQty: Number(r.minQty), unitPrice: Number(r.unitPrice) }))
+    ));
+    const editingHadTiers = normalizePriceTiers((editing as any)?.price_tiers).length > 0;
+    const tiersTouched = cleanTiers.length > 0 || editingHadTiers;
+    const syncTiers = async (ids: string[]) => {
+      if (ids.length === 0 || !tiersTouched) return;
+      const { error } = await (supabase as any)
+        .from("products")
+        .update({ price_tiers: cleanTiers.length > 0 ? cleanTiers : null })
+        .in("id", ids);
+      if (error) toast.warning("পাইকারি দাম সেভ হয়নি — gift cards মাইগ্রেশন (price_tiers) প্রয়োগ বাকি থাকতে পারে");
+    };
     if (editing) {
       const { error } = await supabase.from("products").update(payload).eq("id", editing.id);
       if (error) toast.error(error.message);
-      else { await syncBrandId([editing.id]); await syncExtras([editing.id]); toast.success("Product updated"); resetForm(); }
+      else { await syncBrandId([editing.id]); await syncExtras([editing.id]); await syncTiers([editing.id]); toast.success("Product updated"); resetForm(); }
     } else {
       const copies = Math.min(5, Math.max(1, Number(form.copies) || 1));
       const ts = Date.now().toString(36);
@@ -477,7 +504,7 @@ function ProductsTab() {
       }));
       const { data, error } = await supabase.from("products").insert(rows).select("id");
       if (error) toast.error(error.message);
-      else { const newIds = (data || []).map((r: any) => r.id); await syncBrandId(newIds); await syncExtras(newIds); toast.success(copies > 1 ? `${copies} copies created!` : "Product created"); resetForm(); }
+      else { const newIds = (data || []).map((r: any) => r.id); await syncBrandId(newIds); await syncExtras(newIds); await syncTiers(newIds); toast.success(copies > 1 ? `${copies} copies created!` : "Product created"); resetForm(); }
     }
   };
 
@@ -536,6 +563,7 @@ function ProductsTab() {
       return_info: p.return_info || "",
     });
     setSpecRows(normalizeSpecs(p.specifications) || []);
+    setTierRows(normalizePriceTiers(p.price_tiers).map((t) => ({ minQty: String(t.minQty), unitPrice: String(t.unitPrice) })));
     setBrandName(p.brand || null);
     setImageFiles(p.images || []);
     setEditing(p);
@@ -682,6 +710,32 @@ function ProductsTab() {
               <button type="button" onClick={() => setSpecRows((prev) => [...prev, { label: "", value: "" }])}
                 className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-dashed border-border text-xs font-medium text-muted-foreground hover:border-primary hover:text-primary transition-colors">
                 <Plus className="w-3.5 h-3.5" /> স্পেসিফিকেশন যোগ করুন
+              </button>
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-muted-foreground mb-1">পাইকারি দাম — Wholesale Price Tiers (ঐচ্ছিক)</label>
+            <p className="mb-2 text-[11px] text-muted-foreground">কত পিস কিনলে প্রতি পিস কত টাকা — যেমন ১০+ পিসে ৳৪৫০। শুধুমাত্র কম দামের টিয়ারই প্রয়োগ হবে।</p>
+            <div className="space-y-2">
+              {tierRows.map((row, i) => (
+                <div key={i} className="flex gap-2">
+                  <input type="number" min="2" value={row.minQty}
+                    onChange={(e) => setTierRows((prev) => prev.map((r, j) => (j === i ? { ...r, minQty: e.target.value } : r)))}
+                    placeholder="কমপক্ষে পিস (যেমন: ১০)"
+                    className="w-2/5 min-w-0 px-3 py-2 rounded-lg border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+                  <input type="number" min="0" value={row.unitPrice}
+                    onChange={(e) => setTierRows((prev) => prev.map((r, j) => (j === i ? { ...r, unitPrice: e.target.value } : r)))}
+                    placeholder="প্রতি পিসের দাম ৳"
+                    className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+                  <button type="button" onClick={() => setTierRows((prev) => prev.filter((_, j) => j !== i))}
+                    className="shrink-0 p-2 rounded-lg border border-border text-muted-foreground hover:text-destructive hover:border-destructive transition-colors" aria-label="পাইকারি টিয়ার মুছুন">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+              <button type="button" onClick={() => setTierRows((prev) => [...prev, { minQty: "", unitPrice: "" }])}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-dashed border-border text-xs font-medium text-muted-foreground hover:border-primary hover:text-primary transition-colors">
+                <Plus className="w-3.5 h-3.5" /> পাইকারি টিয়ার যোগ করুন
               </button>
             </div>
           </div>
