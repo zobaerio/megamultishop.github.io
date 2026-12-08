@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { List, type RowComponentProps } from "react-window";
-import { Search, X, PackageSearch, ArrowUpDown } from "lucide-react";
+import { Search, X, PackageSearch, ArrowUpDown, SlidersHorizontal } from "lucide-react";
 import ProductCard from "@/components/product/ProductCard";
 import { categories } from "@/data/categories";
 import { useAllProducts } from "@/hooks/useProducts";
@@ -69,15 +69,76 @@ export default function Products() {
   const [searchInput, setSearchInput] = useState(search);
   const [debouncedSearch, setDebouncedSearch] = useState(search);
   const [isTyping, setIsTyping] = useState(false);
-  type SortKey = "newest" | "price-asc" | "price-desc" | "discount" | "popular";
+  type SortKey = "newest" | "price-asc" | "price-desc" | "discount" | "popular" | "best-selling";
   const [sort, setSort] = useState<SortKey>("newest");
   const sortOptions: { value: SortKey; label: string }[] = [
     { value: "newest", label: "Newest first" },
+    { value: "best-selling", label: "Best Selling" },
     { value: "price-asc", label: "Price: Low to High" },
     { value: "price-desc", label: "Price: High to Low" },
     { value: "discount", label: "Biggest Discount" },
     { value: "popular", label: "Most Popular" },
   ];
+
+  // Shop filters (roadmap step 2)
+  const [priceMin, setPriceMin] = useState("");
+  const [priceMax, setPriceMax] = useState("");
+  const [selectedSizes, setSelectedSizes] = useState<string[]>([]);
+  const [minRating, setMinRating] = useState(0);
+  const [minDiscount, setMinDiscount] = useState(0);
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const activeFilterCount =
+    (priceMin ? 1 : 0) +
+    (priceMax ? 1 : 0) +
+    selectedSizes.length +
+    (minRating > 0 ? 1 : 0) +
+    (minDiscount > 0 ? 1 : 0) +
+    (inStockOnly ? 1 : 0);
+  const clearFilters = () => {
+    setPriceMin("");
+    setPriceMax("");
+    setSelectedSizes([]);
+    setMinRating(0);
+    setMinDiscount(0);
+    setInStockOnly(false);
+  };
+  const toggleSize = (s: string) =>
+    setSelectedSizes((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]));
+
+  // Sizes + price bounds available inside the current category scope
+  const { availableSizes, priceBounds } = useMemo(() => {
+    let scope = products;
+    if (category) {
+      const cat = categories.find((c) => c.slug === category);
+      const slugs = cat?.subcategories?.length
+        ? [category, ...cat.subcategories.map((s) => s.slug)]
+        : [category];
+      scope = scope.filter((p) => slugs.includes(p.category));
+    }
+    const sizeSet = new Set<string>();
+    let lo = Infinity;
+    let hi = 0;
+    for (const p of scope) {
+      (p.sizes || []).forEach((s) => sizeSet.add(s));
+      const v = p.discountPrice ?? p.price;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+    const sizeOrder = ["XS", "S", "M", "L", "XL", "XXL", "XXXL"];
+    const sizes = [...sizeSet].sort((a, b) => {
+      const ia = sizeOrder.indexOf(a.toUpperCase());
+      const ib = sizeOrder.indexOf(b.toUpperCase());
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b, undefined, { numeric: true });
+    });
+    return {
+      availableSizes: sizes,
+      priceBounds: { min: Number.isFinite(lo) ? lo : 0, max: hi },
+    };
+  }, [products, category]);
 
   // Sync when URL changes externally (e.g. nav from header)
   useEffect(() => {
@@ -132,6 +193,16 @@ export default function Products() {
     const priceOf = (p: Product) => p.discountPrice ?? p.price;
     const discountPct = (p: Product) =>
       p.discountPrice ? (p.price - p.discountPrice) / p.price : 0;
+    // Shop filters (roadmap step 2)
+    const minV = parseFloat(priceMin);
+    const maxV = parseFloat(priceMax);
+    if (Number.isFinite(minV)) result = result.filter((p) => priceOf(p) >= minV);
+    if (Number.isFinite(maxV)) result = result.filter((p) => priceOf(p) <= maxV);
+    if (selectedSizes.length > 0)
+      result = result.filter((p) => (p.sizes || []).some((s) => selectedSizes.includes(s)));
+    if (minRating > 0) result = result.filter((p) => p.rating >= minRating);
+    if (minDiscount > 0) result = result.filter((p) => discountPct(p) * 100 >= minDiscount);
+    if (inStockOnly) result = result.filter((p) => p.stock > 0);
     const sorted = [...result];
     switch (sort) {
       case "price-asc":
@@ -146,13 +217,16 @@ export default function Products() {
       case "popular":
         sorted.sort((a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount);
         break;
+      case "best-selling":
+        sorted.sort((a, b) => b.reviewCount - a.reviewCount || b.rating - a.rating);
+        break;
       default:
         sorted.sort(
           (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
     }
     return sorted;
-  }, [products, debouncedSearch, category, sort]);
+  }, [products, debouncedSearch, category, sort, priceMin, priceMax, selectedSizes, minRating, minDiscount, inStockOnly]);
 
   // Reset paging when filters/search change (skip first run so URL `show` is honored)
   useEffect(() => {
@@ -161,7 +235,7 @@ export default function Products() {
       return;
     }
     setVisibleCount(PAGE_SIZE);
-  }, [debouncedSearch, category]);
+  }, [debouncedSearch, category, priceMin, priceMax, selectedSizes, minRating, minDiscount, inStockOnly]);
 
   // Persist visibleCount to URL (?show=) so back/refresh restores position
   useEffect(() => {
@@ -242,6 +316,93 @@ export default function Products() {
     : category
     ? `/products?category=${category}`
     : "/products";
+
+  const chipCls = (active: boolean) =>
+    `px-2.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+      active
+        ? "bg-primary text-primary-foreground border-transparent"
+        : "bg-background text-foreground border-border hover:border-primary/50"
+    }`;
+  const filterPanel = (
+    <div className="space-y-4">
+      <div>
+        <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">Price range (৳)</p>
+        <div className="flex items-center gap-2">
+          <input
+            type="number"
+            min={0}
+            inputMode="numeric"
+            placeholder={String(priceBounds.min)}
+            value={priceMin}
+            onChange={(e) => setPriceMin(e.target.value)}
+            className="w-full min-w-0 rounded-lg border border-border bg-background px-2 py-1.5 text-sm focus:border-primary focus:outline-none"
+            aria-label="Minimum price"
+          />
+          <span className="text-muted-foreground">–</span>
+          <input
+            type="number"
+            min={0}
+            inputMode="numeric"
+            placeholder={String(priceBounds.max)}
+            value={priceMax}
+            onChange={(e) => setPriceMax(e.target.value)}
+            className="w-full min-w-0 rounded-lg border border-border bg-background px-2 py-1.5 text-sm focus:border-primary focus:outline-none"
+            aria-label="Maximum price"
+          />
+        </div>
+      </div>
+      {availableSizes.length > 0 && (
+        <div>
+          <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">Size</p>
+          <div className="flex flex-wrap gap-1.5">
+            {availableSizes.map((s) => (
+              <button key={s} type="button" onClick={() => toggleSize(s)} className={chipCls(selectedSizes.includes(s))}>
+                {s}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div>
+        <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">Rating</p>
+        <div className="flex flex-wrap gap-1.5">
+          {[0, 3, 4, 4.5].map((r) => (
+            <button key={r} type="button" onClick={() => setMinRating(r)} className={chipCls(minRating === r)}>
+              {r === 0 ? "Any" : `${r}★ & up`}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">Discount</p>
+        <div className="flex flex-wrap gap-1.5">
+          {[0, 10, 25, 40].map((d) => (
+            <button key={d} type="button" onClick={() => setMinDiscount(d)} className={chipCls(minDiscount === d)}>
+              {d === 0 ? "Any" : `${d}%+ off`}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
+        <input
+          type="checkbox"
+          checked={inStockOnly}
+          onChange={(e) => setInStockOnly(e.target.checked)}
+          className="h-4 w-4 rounded accent-[#ff5722]"
+        />
+        In stock only
+      </label>
+      {activeFilterCount > 0 && (
+        <button
+          type="button"
+          onClick={clearFilters}
+          className="w-full rounded-lg border border-border px-3 py-2 text-sm font-semibold hover:bg-muted transition-colors"
+        >
+          Clear all filters ({activeFilterCount})
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <div className="container py-6">
@@ -359,9 +520,42 @@ export default function Products() {
               ))}
             </ul>
           </div>
+
+          <div className="mt-4 rounded-2xl border border-border bg-card p-4 shadow-card">
+            <h3 className="font-display font-bold text-foreground mb-3 flex items-center gap-2">
+              <SlidersHorizontal className="h-4 w-4 text-primary" /> Filters
+              {activeFilterCount > 0 && (
+                <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">
+                  {activeFilterCount}
+                </span>
+              )}
+            </h3>
+            {filterPanel}
+          </div>
         </aside>
 
         <div className="flex-1 min-w-0">
+          {/* Mobile filters toggle */}
+          <div className="lg:hidden mb-3">
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen((o) => !o)}
+              className="flex w-full items-center justify-center gap-2 rounded-full border-2 border-primary/25 bg-card px-3 py-2 text-sm font-semibold text-foreground"
+            >
+              <SlidersHorizontal className="h-4 w-4 text-primary" />
+              Filters
+              {activeFilterCount > 0 && (
+                <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">
+                  {activeFilterCount}
+                </span>
+              )}
+              <span className="text-muted-foreground">{mobileFiltersOpen ? "▲" : "▼"}</span>
+            </button>
+            {mobileFiltersOpen && (
+              <div className="mt-2 rounded-2xl border border-border bg-card p-4 shadow-card">{filterPanel}</div>
+            )}
+          </div>
+
           <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <span className="text-xs text-muted-foreground sm:text-sm">
               {loading ? "Loading..." : isTyping ? "Searching..." : `${filteredProducts.length} products found`}
@@ -428,6 +622,14 @@ export default function Products() {
                     className="px-4 py-2 text-sm rounded-lg border border-border hover:bg-muted transition-colors"
                   >
                     Clear search
+                  </button>
+                )}
+                {activeFilterCount > 0 && (
+                  <button
+                    onClick={clearFilters}
+                    className="px-4 py-2 text-sm rounded-lg border border-border hover:bg-muted transition-colors"
+                  >
+                    Clear filters ({activeFilterCount})
                   </button>
                 )}
                 <Link to="/products" className="px-4 py-2 text-sm rounded-lg bg-gradient-primary text-primary-foreground">
