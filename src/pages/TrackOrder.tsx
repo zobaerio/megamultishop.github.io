@@ -47,6 +47,7 @@ type OrderItem = {
   product_id: string | null;
   product_name: string;
   selected_size: string | null;
+  selected_image?: string | null;
   quantity: number;
   price: number;
   slug?: string | null;
@@ -69,9 +70,9 @@ export default function TrackOrder() {
   const fetchOrderItems = async (orderId: string) => {
     const { data: rows } = await supabase
       .from("order_items")
-      .select("id, product_id, product_name, selected_size, quantity, price")
+      .select("id, product_id, product_name, selected_size, selected_image, quantity, price")
       .eq("order_id", orderId);
-    const list = (rows || []) as OrderItem[];
+    const list = (rows || []) as unknown as OrderItem[];
     const ids = list.map((r) => r.product_id).filter(Boolean) as string[];
     if (ids.length) {
       const { data: prods } = await supabase
@@ -425,6 +426,13 @@ export default function TrackOrder() {
               )}
               {items.map((it) => (
                 <div key={it.id} className="py-3 flex items-center justify-between gap-3">
+                  {it.selected_image && (
+                    <img
+                      src={it.selected_image}
+                      alt="Picked design"
+                      className="w-11 h-11 rounded object-cover border border-border shrink-0"
+                    />
+                  )}
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-foreground truncate">
                       {it.product_name}

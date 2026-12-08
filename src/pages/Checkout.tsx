@@ -128,6 +128,22 @@ export default function Checkout() {
     setSubmitting(true);
 
     try {
+      // Step 5: re-check fresh stock before placing the order, so a customer
+      // cannot order more than what is actually in stock (cart data may be stale).
+      const { data: stockRows } = await supabase
+        .from("products")
+        .select("id,name,stock")
+        .in("id", items.map((i) => i.product.id));
+      const stockById = new Map((stockRows || []).map((r: any) => [r.id, r]));
+      for (const item of items) {
+        const row: any = stockById.get(item.product.id);
+        const available = row ? Number(row.stock) || 0 : 0;
+        if (item.quantity > available) {
+          toast.error(`"${item.product.name}" — স্টকে আছে ${available}টি, আপনি ${item.quantity}টি চেয়েছেন`);
+          return;
+        }
+      }
+
       const newOrderId = crypto.randomUUID();
       const { error: orderError } = await supabase
         .from("orders")
@@ -165,6 +181,8 @@ export default function Checkout() {
         quantity: item.quantity,
         price: (item.product.discountPrice || item.product.price) * item.quantity,
         selected_size: item.selectedSize || null,
+        // The exact gallery image the customer picked — admin packs this variant.
+        selected_image: item.selectedImage || item.product.images?.[0] || null,
       }));
 
       const { error: itemsError } = await supabase.from("order_items").insert(orderItems);
@@ -177,8 +195,10 @@ export default function Checkout() {
       const orderItemsText = items
         .map((i) => {
           const line = `• ${i.product.name}${i.selectedSize ? ` (${i.selectedSize})` : ''} x${i.quantity} = ৳${(i.product.discountPrice || i.product.price) * i.quantity}`;
+          const chosenImage = i.selectedImage || i.product.images?.[0];
+          const img = chosenImage ? `\n  🖼️ ছবি (এই ডিজাইনটাই দিতে হবে): ${chosenImage}` : "";
           const link = i.product.slug ? `\n  🔗 ${origin}/product/${i.product.slug}` : "";
-          return line + link;
+          return line + img + link;
         })
         .join("\n");
 

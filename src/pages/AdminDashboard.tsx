@@ -8,18 +8,19 @@ import {
   Package, ShoppingCart, Users, DollarSign, LogOut, Image,
   UserCheck, Plus, Pencil, Trash2, X, Check, XCircle, Bell,
   ChevronLeft, Upload, Search, CheckSquare, Square,
-  Loader2, Star, MessageSquare, ExternalLink, CreditCard, Ticket
+  Loader2, Star, MessageSquare, ExternalLink, CreditCard, Ticket, Boxes
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import BackButton from "@/components/ui/BackButton";
 import ImportProductDialog from "@/components/import/ImportProductDialog";
 import UniversalImportDialog from "@/components/import/UniversalImportDialog";
 import CouponsTab from "@/components/admin/CouponsTab";
+import InventoryTab from "@/components/admin/InventoryTab";
 import ResellerPayoutStats from "@/components/admin/ResellerPayoutStats";
 import InvoiceButton from "@/components/orders/InvoiceButton";
 import { ORDER_STATUSES, ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/lib/orderStatus";
 
-type Tab = "dashboard" | "products" | "orders" | "payments" | "coupons" | "banners" | "resellers" | "notifications" | "reviews";
+type Tab = "dashboard" | "products" | "inventory" | "orders" | "payments" | "coupons" | "banners" | "resellers" | "notifications" | "reviews";
 
 
 export default function AdminDashboard() {
@@ -55,6 +56,7 @@ export default function AdminDashboard() {
   const tabs = [
     { id: "dashboard" as Tab, label: "Dashboard", icon: DollarSign },
     { id: "products" as Tab, label: "Products", icon: Package },
+    { id: "inventory" as Tab, label: "Inventory", icon: Boxes },
     { id: "orders" as Tab, label: "Orders", icon: ShoppingCart },
     { id: "payments" as Tab, label: "Payments", icon: CreditCard },
     { id: "coupons" as Tab, label: "Coupons", icon: Ticket },
@@ -104,6 +106,7 @@ export default function AdminDashboard() {
         <div className="p-3 sm:p-6">
           {activeTab === "dashboard" && <DashboardTab />}
           {activeTab === "products" && <ProductsTab />}
+          {activeTab === "inventory" && <InventoryTab />}
           {activeTab === "orders" && <OrdersTab />}
           {activeTab === "payments" && <PaymentsTab />}
           {activeTab === "coupons" && <CouponsTab />}
@@ -916,9 +919,19 @@ function OrdersTab() {
             <div className="space-y-2">
               {orderItems.map((item) => (
                 <div key={item.id} className="flex items-center justify-between border-b border-border last:border-0 py-2">
-                  <div>
-                    <p className="text-sm font-medium text-foreground">{item.product_name}</p>
-                    <p className="text-xs text-muted-foreground">Qty: {item.quantity}</p>
+                  <div className="flex min-w-0 items-center gap-3">
+                    {item.selected_image && (
+                      <a href={item.selected_image} target="_blank" rel="noopener noreferrer" title="কাস্টমার এই ডিজাইনটাই বেছে নিয়েছে — বড় করে দেখুন">
+                        <img src={item.selected_image} alt="Customer picked design" className="h-11 w-11 shrink-0 rounded border border-border object-cover" />
+                      </a>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-foreground">{item.product_name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Qty: {item.quantity}
+                        {item.selected_image && <span className="text-primary"> • ছবির ডিজাইনটাই দিতে হবে</span>}
+                      </p>
+                    </div>
                   </div>
                   <p className="text-sm font-bold text-foreground">৳{(item.price * item.quantity).toLocaleString()}</p>
                 </div>

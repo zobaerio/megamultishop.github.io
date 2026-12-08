@@ -76,7 +76,7 @@ export default function ProductDetail() {
       toast.error("Please select a size");
       return;
     }
-    addToCart(product, qty, selectedSize);
+    addToCart(product, qty, selectedSize, product.images?.[selectedImage]);
     toast.success(`${product.name} added to cart!`);
   };
 
@@ -367,7 +367,7 @@ export default function ProductDetail() {
                     toast.error("Please select a size");
                     return;
                   }
-                  addToCart(product, qty, selectedSize);
+                  addToCart(product, qty, selectedSize, product.images?.[selectedImage]);
                   navigate("/checkout");
                 }}
                 className="flex min-w-[9rem] flex-1 items-center justify-center gap-2 rounded-full bg-gradient-primary px-4 py-3 text-sm font-bold text-white shadow-hover transition-opacity hover:opacity-90"
@@ -426,7 +426,7 @@ export default function ProductDetail() {
                   toast.error("Please select a size");
                   return;
                 }
-                addToCart(product, qty, selectedSize);
+                addToCart(product, qty, selectedSize, product.images?.[selectedImage]);
                 navigate("/checkout");
               }}
               className="flex min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-primary px-3 py-2.5 text-sm font-bold text-white shadow-hover"

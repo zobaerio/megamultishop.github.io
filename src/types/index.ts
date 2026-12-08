@@ -27,6 +27,8 @@ export interface CartItem {
   product: Product;
   quantity: number;
   selectedSize?: string;
+  /** Exact gallery image the customer picked — this variant goes to the order. */
+  selectedImage?: string;
 }
 
 export interface Order {

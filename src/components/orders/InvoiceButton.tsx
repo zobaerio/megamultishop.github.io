@@ -28,6 +28,7 @@ type ItemLike = {
   price: number;
   size?: string | null;
   selected_size?: string | null;
+  selected_image?: string | null;
 };
 
 const esc = (s: unknown) =>
@@ -62,9 +63,9 @@ export default function InvoiceButton({
     if (!rows) {
       const { data } = await supabase
         .from("order_items")
-        .select("product_name, quantity, price, selected_size")
+        .select("product_name, quantity, price, selected_size, selected_image")
         .eq("order_id", order.id);
-      rows = (data as ItemLike[]) || [];
+      rows = (data as unknown as ItemLike[]) || [];
     }
     setBusy(false);
 
@@ -79,6 +80,7 @@ export default function InvoiceButton({
       .map(
         (it, i) => `<tr>
           <td>${i + 1}</td>
+          <td>${it.selected_image ? `<img src="${esc(it.selected_image)}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px;border:1px solid #eee">` : ""}</td>
           <td>${esc(it.product_name)}${(it.size || it.selected_size) ? ` <span style="color:#666">(Size: ${esc(it.size || it.selected_size)})</span>` : ""}</td>
           <td style="text-align:center">${it.quantity}</td>
           <td style="text-align:right">${fmt(it.price)}</td>
@@ -88,7 +90,7 @@ export default function InvoiceButton({
       .join("");
     const discountRow =
       order.discount && order.discount > 0
-        ? `<tr><td colspan="4" style="text-align:right">Discount</td><td style="text-align:right">−${fmt(order.discount)}</td></tr>`
+        ? `<tr><td colspan="5" style="text-align:right">Discount</td><td style="text-align:right">−${fmt(order.discount)}</td></tr>`
         : "";
 
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>Invoice ${esc(order.tracking_id || order.id.slice(0, 8))}</title>
@@ -121,13 +123,13 @@ export default function InvoiceButton({
     <div><h4>Payment</h4><p>Method: ${esc(order.payment_method.toUpperCase())}</p><p>Status: ${esc(order.payment_status)}</p>${order.customer_notes ? `<p>Customer Note: ${esc(order.customer_notes)}</p>` : ""}${order.admin_note ? `<p>Note: ${esc(order.admin_note)}</p>` : ""}</div>
   </div>
   <table>
-    <thead><tr><th style="width:36px">#</th><th>Product</th><th style="text-align:center;width:60px">Qty</th><th style="text-align:right;width:90px">Price</th><th style="text-align:right;width:100px">Amount</th></tr></thead>
+    <thead><tr><th style="width:36px">#</th><th style="width:52px">ছবি</th><th>Product</th><th style="text-align:center;width:60px">Qty</th><th style="text-align:right;width:90px">Price</th><th style="text-align:right;width:100px">Amount</th></tr></thead>
     <tbody>${itemRows}</tbody>
     <tfoot>
-      <tr><td colspan="4" style="text-align:right">Subtotal</td><td style="text-align:right">${fmt(order.subtotal)}</td></tr>
+      <tr><td colspan="5" style="text-align:right">Subtotal</td><td style="text-align:right">${fmt(order.subtotal)}</td></tr>
       ${discountRow}
-      <tr><td colspan="4" style="text-align:right">Delivery Charge</td><td style="text-align:right">${fmt(order.delivery_charge)}</td></tr>
-      <tr class="grand"><td colspan="4" style="text-align:right">Total</td><td style="text-align:right">${fmt(order.total)}</td></tr>
+      <tr><td colspan="5" style="text-align:right">Delivery Charge</td><td style="text-align:right">${fmt(order.delivery_charge)}</td></tr>
+      <tr class="grand"><td colspan="5" style="text-align:right">Total</td><td style="text-align:right">${fmt(order.total)}</td></tr>
     </tfoot>
   </table>
   <div class="foot">ধন্যবাদ! Mega Multi Shop থেকে কেনাকাটার জন্য কৃতজ্ঞ। • ৭ দিনের সহজ রিটার্ন পলিসি প্রযোজ্য।</div>

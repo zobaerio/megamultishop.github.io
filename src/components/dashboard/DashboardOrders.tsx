@@ -131,10 +131,15 @@ export default function DashboardOrders({ userId }: { userId: string }) {
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">আইটেম</h3>
                 <div className="space-y-2">
                   {(items[order.id] ?? []).map((it) => (
-                    <div key={it.id} className="flex justify-between gap-3 text-sm">
-                      <span className="text-foreground min-w-0 truncate">
-                        {it.product_name}
-                        {it.selected_size ? ` (${it.selected_size})` : ""} × {it.quantity}
+                    <div key={it.id} className="flex items-center justify-between gap-3 text-sm">
+                      <span className="flex min-w-0 items-center gap-2">
+                        {it.selected_image && (
+                          <img src={it.selected_image} alt="" className="h-9 w-9 shrink-0 rounded border border-border object-cover" />
+                        )}
+                        <span className="text-foreground truncate">
+                          {it.product_name}
+                          {it.selected_size ? ` (${it.selected_size})` : ""} × {it.quantity}
+                        </span>
                       </span>
                       <span className="text-muted-foreground flex-shrink-0">
                         ৳{Number(it.price * it.quantity).toLocaleString("en-US")}

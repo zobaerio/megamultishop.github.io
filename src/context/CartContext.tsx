@@ -3,15 +3,18 @@ import { CartItem, Product } from "@/types";
 
 interface CartContextType {
   items: CartItem[];
-  addToCart: (product: Product, quantity?: number, selectedSize?: string) => void;
-  removeFromCart: (productId: string, selectedSize?: string) => void;
-  updateQuantity: (productId: string, quantity: number, selectedSize?: string) => void;
+  addToCart: (product: Product, quantity?: number, selectedSize?: string, selectedImage?: string) => void;
+  removeFromCart: (productId: string, selectedSize?: string, selectedImage?: string) => void;
+  updateQuantity: (productId: string, quantity: number, selectedSize?: string, selectedImage?: string) => void;
   clearCart: () => void;
   totalItems: number;
   subtotal: number;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
+
+const sameLine = (i: CartItem, productId: string, selectedSize?: string, selectedImage?: string) =>
+  i.product.id === productId && i.selectedSize === selectedSize && i.selectedImage === selectedImage;
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>(() => {
@@ -27,31 +30,31 @@ export function CartProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("mega-cart", JSON.stringify(items));
   }, [items]);
 
-  const addToCart = (product: Product, quantity = 1, selectedSize?: string) => {
+  const addToCart = (product: Product, quantity = 1, selectedSize?: string, selectedImage?: string) => {
     setItems((prev) => {
-      const existing = prev.find((i) => i.product.id === product.id && i.selectedSize === selectedSize);
+      const existing = prev.find((i) => sameLine(i, product.id, selectedSize, selectedImage));
       if (existing) {
         return prev.map((i) =>
-          i.product.id === product.id && i.selectedSize === selectedSize
+          sameLine(i, product.id, selectedSize, selectedImage)
             ? { ...i, quantity: i.quantity + quantity }
             : i
         );
       }
-      return [...prev, { product, quantity, selectedSize }];
+      return [...prev, { product, quantity, selectedSize, selectedImage }];
     });
   };
 
-  const removeFromCart = (productId: string, selectedSize?: string) => {
-    setItems((prev) => prev.filter((i) => !(i.product.id === productId && i.selectedSize === selectedSize)));
+  const removeFromCart = (productId: string, selectedSize?: string, selectedImage?: string) => {
+    setItems((prev) => prev.filter((i) => !sameLine(i, productId, selectedSize, selectedImage)));
   };
 
-  const updateQuantity = (productId: string, quantity: number, selectedSize?: string) => {
+  const updateQuantity = (productId: string, quantity: number, selectedSize?: string, selectedImage?: string) => {
     if (quantity <= 0) {
-      removeFromCart(productId, selectedSize);
+      removeFromCart(productId, selectedSize, selectedImage);
       return;
     }
     setItems((prev) =>
-      prev.map((i) => (i.product.id === productId && i.selectedSize === selectedSize ? { ...i, quantity } : i))
+      prev.map((i) => (sameLine(i, productId, selectedSize, selectedImage) ? { ...i, quantity } : i))
     );
   };
 
