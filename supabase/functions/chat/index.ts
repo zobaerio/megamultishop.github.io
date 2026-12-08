@@ -15,12 +15,12 @@ LANGUAGE RULES:
 - You can mix if the user mixes.
 
 STORE KNOWLEDGE:
-- Mega Multi Shop sells: Electronics, Fashion, Home & Living, Beauty, Sports, Books, Groceries, Toys & Games
-- Delivery: Available across Bangladesh. Dhaka: 60 BDT, Outside Dhaka: 120 BDT
+- Mega Multi Shop sells: ছেলেদের ও মেয়েদের পোশাক, জেন্টস ও লেডিস উইন্টার কালেকশন, কিডস ও বেবি কালেকশন, কাপল/কম্বো সেট, ব্যাগ, হোম অ্যান্ড ডেকোর, ইলেকট্রনিক্স ও জুয়েলারি — ৪,৬০০+ products in 13 categories
+- Delivery: Available across Bangladesh. Dhaka: 100 BDT, Outside Dhaka: 150 BDT, 2-5 working days
 - Payment: Cash on Delivery, bKash, Nagad
 - Returns: 7-day return policy for unused items in original packaging
 - Customer care: Available through this chat
-- Reseller program: 10% commission on referral sales
+- Reseller program: commission on referral sales; anyone can join free at /become-reseller
 
 CAPABILITIES:
 - Answer product questions, recommend products by category
@@ -38,8 +38,12 @@ async function searchProducts(query: string) {
   const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const supabase = createClient(supabaseUrl, supabaseKey);
 
-  // Split query into individual words and search each
-  const words = query.split(/\s+/).filter((w: string) => w.length > 2);
+  // Split query into individual words and search each. Strip characters
+  // that would break PostgREST's or-filter grammar (commas, parens, ?, %).
+  const words = query
+    .split(/\s+/)
+    .map((w: string) => w.replace(/[%(),."'?*]/g, ""))
+    .filter((w: string) => w.length > 2);
   const orConditions = words.flatMap((word: string) => [
     `name.ilike.%${word}%`,
     `category.ilike.%${word}%`,
@@ -58,6 +62,37 @@ async function searchProducts(query: string) {
   }
   return data || [];
 }
+
+/** Bengali shopper words → English catalogue terms (product names are English). */
+const BN_TERM_MAP: Record<string, string> = {
+  "হুডি": "hoodie",
+  "শার্ট": "shirt",
+  "পাঞ্জাবি": "panjabi",
+  "জ্যাকেট": "jacket",
+  "সোয়েটার": "sweater",
+  "সোয়েটশার্ট": "sweatshirt",
+  "ব্যাগ": "bag",
+  "ঘড়ি": "watch",
+  "শাড়ি": "sharee",
+  "থ্রি": "three piece",
+  "টিশার্ট": "t-shirt",
+  "টি-শার্ট": "t-shirt",
+  "গেঞ্জি": "t-shirt",
+  "প্যান্ট": "pant",
+  "জুতা": "shoe",
+  "কম্বল": "blanket",
+  "চাদর": "bedsheet",
+  "বেডশিট": "bedsheet",
+  "বোরকা": "borka",
+  "হিজাব": "hijab",
+  "কুর্তি": "kurti",
+  "পোলো": "polo",
+  "ডেনিম": "denim",
+  "কম্বো": "combo",
+  "সেট": "set",
+  "ওভারকোট": "overcoat",
+  "কাঁথা": "katha",
+};
 
 function extractSearchTerms(messages: any[]): string | null {
   // Look at the last user message for product-related keywords
@@ -80,7 +115,11 @@ function extractSearchTerms(messages: any[]): string | null {
   // Extract meaningful search terms (remove common words)
   const stopWords = ["i", "want", "to", "a", "the", "me", "do", "you", "have", "any", "show", "find", "search", "for", "what", "is", "are", "can", "please", "tell", "about"];
   const words = content.split(/\s+/).filter((w: string) => w.length > 2 && !stopWords.includes(w));
-  return words.join(" ") || content;
+  // Append English equivalents for Bengali product words so the
+  // English-named catalogue can actually match them.
+  const mapped = Object.keys(BN_TERM_MAP).filter((k) => content.includes(k)).map((k) => BN_TERM_MAP[k]);
+  const terms = [...words, ...mapped].join(" ");
+  return terms || content;
 }
 
 async function fetchResellerContext(userId: string): Promise<string> {
@@ -157,6 +196,108 @@ async function getUserIdFromAuth(req: Request): Promise<string | null> {
   }
 }
 
+/** Wrap a plain-text reply in the OpenAI-style SSE stream the frontend parses. */
+function sseTextReply(text: string): Response {
+  const chunk = (delta: Record<string, unknown>, finish: string | null) =>
+    `data: ${JSON.stringify({
+      id: "chatcmpl-local",
+      object: "chat.completion.chunk",
+      choices: [{ index: 0, delta, finish_reason: finish }],
+    })}\n\n`;
+  const body = chunk({ role: "assistant", content: text }, null) +
+    chunk({}, "stop") +
+    "data: [DONE]\n\n";
+  return new Response(body, {
+    headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
+  });
+}
+
+const CATEGORY_OVERVIEW_BN =
+  "ছেলেদের পোশাক, মেয়েদের পোশাক, জেন্টস উইন্টার, লেডিস উইন্টার, কিডস উইন্টার, বেবি কালেকশন, কাপল/কম্বো সেট, ব্যাগ কালেকশন, হোম অ্যান্ড ডেকোর, ইলেকট্রনিক্স এবং গ্যাজেট, জুয়েলারি";
+const CATEGORY_OVERVIEW_EN =
+  "Boys' & Girls' Fashion, Gents & Ladies Winter, Kids Winter, Baby Collection, Couple/Combo Sets, Bags, Home & Decor, Electronics & Gadgets, Jewellery";
+
+/**
+ * Deterministic shop-assistant reply used when no AI provider key is
+ * configured (or the provider fails). Answers from real store facts and
+ * live product search results — never shows a raw config error to shoppers.
+ */
+async function buildFallbackReply(
+  messages: any[],
+  products: any[],
+  resellerContext: string,
+): Promise<string> {
+  const lastUser = [...messages].reverse().find((m: any) => m.role === "user");
+  const text = String(lastUser?.content || "");
+  const lower = text.toLowerCase();
+  const bn = /[\u0980-\u09FF]/.test(text);
+  const has = (...words: string[]) => words.some((w) => lower.includes(w));
+
+  const productList = products.slice(0, 6).map((p: any) => {
+    const price = p.discount_price ? `~~৳${p.price}~~ **৳${p.discount_price}**` : `**৳${p.price}**`;
+    return `• **${p.name}** — ${price} (${p.stock > 0 ? (bn ? "স্টকে আছে" : "In Stock") : (bn ? "স্টক শেষ" : "Out of Stock")})\n  /product/${p.slug}`;
+  }).join("\n");
+
+  if (resellerContext && resellerContext.includes("AUTHENTICATED RESELLER DATA")) {
+    const lines = resellerContext
+      .split("\n")
+      .filter((l: string) => /commission|balance|Withdrawn|entries/i.test(l))
+      .join("\n");
+    return bn
+      ? `আপনার রিসেলার অ্যাকাউন্টের সারাংশ:\n${lines}\n\nবিস্তারিত দেখতে রিসেলার ড্যাশবোর্ডে যান।`
+      : `Here's your reseller summary:\n${lines}\n\nSee your reseller dashboard for details.`;
+  }
+
+  if (has("ডেলিভারি", "delivery", "শিপিং", "shipping", "কুরিয়ার", "courier", "চার্জ")) {
+    return bn
+      ? "🚚 **ডেলিভারি তথ্য:** ঢাকার ভিতরে ডেলিভারি চার্জ ৳১০০, ঢাকার বাইরে ৳১৫০। সারাদেশে ২–৫ কর্মদিবসে ডেলিভারি পৌঁছে যায়। পেমেন্ট ক্যাশ অন ডেলিভারি — পণ্য হাতে পেয়ে টাকা দেবেন।"
+      : "🚚 **Delivery info:** Inside Dhaka ৳100, outside Dhaka ৳150. Delivery takes 2–5 working days anywhere in Bangladesh. Pay cash when your product arrives.";
+  }
+  if (has("পেমেন্ট", "payment", "বিকাশ", "bkash", "নগদ", "nagad", "ক্যাশ", "cash")) {
+    return bn
+      ? "💳 **পেমেন্ট:** ক্যাশ অন ডেলিভারি (পণ্য হাতে পেয়ে টাকা), bKash ও Nagad — তিনভাবেই পেমেন্ট করা যায়। অর্ডারের সময় যেটা সুবিধা সেটা বেছে নিন।"
+      : "💳 **Payment:** Cash on Delivery, bKash and Nagad are all accepted. Choose whichever suits you at checkout.";
+  }
+  if (has("রিটার্ন", "return", "ফেরত", "refund", "বদল")) {
+    return bn
+      ? "↩️ **রিটার্ন পলিসি:** পণ্য ব্যবহার না করা হলে ও মূল প্যাকেজিং ঠিক থাকলে ৭ দিনের মধ্যে সহজ রিটার্ন করা যায়। বিস্তারিত: /return-policy"
+      : "↩️ **Return policy:** Unused items in original packaging can be returned within 7 days. Details: /return-policy";
+  }
+  if (has("ট্র্যাক", "track", "অর্ডার কোথায়", "order status", "tracking")) {
+    return bn
+      ? "📦 অর্ডার ট্র্যাক করতে /track-order পেজে যান এবং অর্ডারের সময় পাওয়া Tracking ID টি দিন — লাইভ স্ট্যাটাস দেখতে পাবেন।"
+      : "📦 To track your order, go to /track-order and enter the Tracking ID from your order — you'll see the live status.";
+  }
+  if (has("রিসেলার", "reseller", "কমিশন", "commission", "বিজনেস", "business")) {
+    return bn
+      ? "🏪 **রিসেলার প্রোগ্রাম:** সম্পূর্ণ ফ্রি রেজিস্ট্রেশন করে নিজের শপ লিংক দিয়ে পণ্য বিক্রি করে কমিশন আয় করতে পারবেন — কোনো ইনভেস্টমেন্ট লাগে না। শুরু করুন: /become-reseller"
+      : "🏪 **Reseller program:** Register free, get your own shop link and earn commission on every sale — no investment needed. Start here: /become-reseller";
+  }
+  if (has("কী কী", "কি কি", "কী পাওয়া", "কি পাওয়া", "ক্যাটাগরি", "categor", "কী ধরনের পণ্য", "what products", "what do you sell")) {
+    return bn
+      ? `🛍️ Mega Multi Shop-এ ১৩টি ক্যাটাগরিতে ৪,৬০০+ পণ্য পাওয়া যায়:\n${CATEGORY_OVERVIEW_BN}।\n\nকোন ক্যাটাগরির পণ্য দেখতে চান? নাম লিখলেই দামসহ দেখিয়ে দিচ্ছি। সব পণ্য দেখুন: /products`
+      : `🛍️ Mega Multi Shop has 4,600+ products across 13 categories:\n${CATEGORY_OVERVIEW_EN}.\n\nTell me a category or product name and I'll show prices. Browse all: /products`;
+  }
+  if (products.length > 0) {
+    return bn
+      ? `আপনার জন্য এই পণ্যগুলো পেয়েছি:\n\n${productList}\n\nআরো দেখতে /products পেজে সার্চ করুন।`
+      : `Here are matching products for you:\n\n${productList}\n\nBrowse more at /products.`;
+  }
+  if (has("পণ্য", "product", "আছে", "পাওয়া যায়", "sell", "buy", "কিনতে", "দাম", "দেখান", "show")) {
+    return bn
+      ? `দুঃখিত, ঠিক এই নামে কোনো পণ্য খুঁজে পাইনি। তবে আমাদের ক্যাটাগরিগুলো দেখুন:\n${CATEGORY_OVERVIEW_BN}।\n\nসব পণ্য দেখুন: /products — অথবা অন্য নামে লিখে আবার চেষ্টা করুন।`
+      : `Sorry, I couldn't find a product with that exact name. Browse our categories:\n${CATEGORY_OVERVIEW_EN}.\n\nSee everything at /products — or try another name.`;
+  }
+  if (has("হ্যালো", "hello", "hi", "সালাম", "আসসালামু", "hey")) {
+    return bn
+      ? "আসসালামু আলাইকুম! 👋 Mega Multi Shop-এ স্বাগতম। আমি পণ্য খুঁজে দেওয়া, দাম, ডেলিভারি, পেমেন্ট ও অর্ডার ট্র্যাকিং — সবকিছুতে সাহায্য করতে পারি। কী খুঁজছেন?"
+      : "Hello! 👋 Welcome to Mega Multi Shop. I can help you find products, prices, delivery, payment and order tracking. What are you looking for?";
+  }
+  return bn
+    ? "আমি পণ্য খুঁজে দেওয়া, দাম জানানো, ডেলিভারি (ঢাকায় ৳১০০, বাইরে ৳১৫০), পেমেন্ট (ক্যাশ অন ডেলিভারি/bKash/Nagad), রিটার্ন ও অর্ডার ট্র্যাকিংয়ে সাহায্য করতে পারি। কোন পণ্য বা তথ্য দরকার বলুন — যেমন 'হুডি দেখান' বা 'ডেলিভারি চার্জ কত?'"
+    : "I can help with finding products, prices, delivery (Dhaka ৳100, outside ৳150), payment (COD/bKash/Nagad), returns and order tracking. Tell me what you need — e.g. 'show me hoodies' or 'delivery charge?'";
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -164,21 +305,23 @@ serve(async (req) => {
 
   try {
     const { messages, context } = await req.json();
+    const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
 
     // Search products if the message suggests product interest
     const searchQuery = extractSearchTerms(messages);
     let productContext = "";
+    let foundProducts: any[] = [];
     if (searchQuery) {
       const products = await searchProducts(searchQuery);
+      foundProducts = products;
       if (products.length > 0) {
         productContext = "\n\n--- REAL PRODUCT DATA FROM DATABASE ---\n" +
           products.map((p: any) => {
             const price = p.discount_price 
               ? `~~৳${p.price}~~ ৳${p.discount_price}` 
               : `৳${p.price}`;
-            return `• **${p.name}** — ${price} | Category: ${p.category} | Stock: ${p.stock > 0 ? "In Stock" : "Out of Stock"} | Link: /products/${p.slug}`;
+            return `• **${p.name}** — ${price} | Category: ${p.category} | Stock: ${p.stock > 0 ? "In Stock" : "Out of Stock"} | Link: /product/${p.slug}`;
           }).join("\n") +
           "\n--- END PRODUCT DATA ---\nUse this data to answer the user's query. Show product names, prices, and links.";
       }
@@ -197,44 +340,47 @@ serve(async (req) => {
 
     const systemMsg = SYSTEM_PROMPT + productContext + resellerContext;
 
-    const response = await fetch(
-      "https://ai.gateway.lovable.dev/v1/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${LOVABLE_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
+    // Provider: owner's own Gemini key first (free tier), legacy Lovable
+    // gateway second. With neither — or on any provider failure — answer
+    // from real store data instead of showing shoppers a config error.
+    const provider = GEMINI_API_KEY
+      ? {
+          url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+          key: GEMINI_API_KEY,
+          model: "gemini-2.5-flash",
+        }
+      : LOVABLE_API_KEY
+      ? {
+          url: "https://ai.gateway.lovable.dev/v1/chat/completions",
+          key: LOVABLE_API_KEY,
           model: "google/gemini-3-flash-preview",
-          messages: [
-            { role: "system", content: systemMsg },
-            ...messages,
-          ],
-          stream: true,
-        }),
-      }
-    );
+        }
+      : null;
+
+    if (!provider) {
+      return sseTextReply(await buildFallbackReply(messages, foundProducts, resellerContext));
+    }
+
+    const response = await fetch(provider.url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${provider.key}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: provider.model,
+        messages: [
+          { role: "system", content: systemMsg },
+          ...messages,
+        ],
+        stream: true,
+      }),
+    });
 
     if (!response.ok) {
-      if (response.status === 429) {
-        return new Response(
-          JSON.stringify({ error: "Too many requests. Please try again shortly." }),
-          { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-      if (response.status === 402) {
-        return new Response(
-          JSON.stringify({ error: "Service temporarily unavailable." }),
-          { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
       const t = await response.text();
-      console.error("AI gateway error:", response.status, t);
-      return new Response(
-        JSON.stringify({ error: "AI service error" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+      console.error("AI provider error:", response.status, t);
+      return sseTextReply(await buildFallbackReply(messages, foundProducts, resellerContext));
     }
 
     return new Response(response.body, {

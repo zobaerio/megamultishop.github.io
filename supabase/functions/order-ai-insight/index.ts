@@ -10,8 +10,19 @@ serve(async (req) => {
 
   try {
     const { orderId, productName, quantity, price, total, orderDate } = await req.json();
+    const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY missing");
+    const provider = GEMINI_API_KEY
+      ? { url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", key: GEMINI_API_KEY, model: "gemini-2.5-flash" }
+      : LOVABLE_API_KEY
+      ? { url: "https://ai.gateway.lovable.dev/v1/chat/completions", key: LOVABLE_API_KEY, model: provider!.model }
+      : null;
+    if (!provider) {
+      const insight = `📦 এই অর্ডারে ${productName} × ${quantity} বিক্রি হয়েছে (মোট ৳${total}) — প্রোডাক্টটির চাহিদা আছে বলেই কাস্টমার অর্ডার করেছেন।\n💡 পরবর্তী পদক্ষেপ: ১) ডেলিভারির পর কাস্টমারকে ফলো-আপ মেসেজ দিয়ে রিভিউ চান। ২) এই প্রোডাক্টের অন্য কালার/সাইজ ও মিলিয়ে পরার আইটেম শেয়ার করে রিপিট অর্ডারের সুযোগ তৈরি করুন।`;
+      return new Response(JSON.stringify({ insight }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const prompt = `একজন রিসেলারের একটি অর্ডারের তথ্য:
 - অর্ডার ID: ${orderId}
@@ -26,11 +37,11 @@ serve(async (req) => {
 2) ২টি পরবর্তী পদক্ষেপ — কিভাবে এই কাস্টমারকে আবার engage করা যায় বা একই ধরনের অর্ডার বাড়ানো যায়
 ইমোজি কম, সরাসরি ও actionable।`;
 
-    const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const r = await fetch(provider!.url, {
       method: "POST",
-      headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${provider!.key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
+        model: provider!.model,
         messages: [
           { role: "system", content: "You are a Bangladeshi reseller sales coach. Reply only in Bengali, concise and actionable." },
           { role: "user", content: prompt },

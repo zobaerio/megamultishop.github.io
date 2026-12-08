@@ -11,8 +11,20 @@ serve(async (req) => {
 
   try {
     const { stats, topProducts, recentSales } = await req.json();
+    const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY missing");
+    const provider = GEMINI_API_KEY
+      ? { url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", key: GEMINI_API_KEY, model: "gemini-2.5-flash" }
+      : LOVABLE_API_KEY
+      ? { url: "https://ai.gateway.lovable.dev/v1/chat/completions", key: LOVABLE_API_KEY, model: provider!.model }
+      : null;
+    if (!provider) {
+      const top = (topProducts && topProducts[0]) || null;
+      const summary = `📊 এখন পর্যন্ত মোট ${stats.totalOrders}টি অর্ডারে ৳${stats.totalSalesAmount} বিক্রি হয়েছে — মোট কমিশন আয় ৳${stats.totalCommission}, বর্তমান ব্যালেন্স ৳${stats.availableBalance}।\n🏆 সবচেয়ে বেশি চলছে: ${top ? `${top.product_name} (${top.total_quantity} pcs)` : "এখনো ডেটা নেই"}।\n💡 পরামর্শ: সেরা চলা প্রোডাক্টগুলো প্রতিদিন শেয়ার করুন, নতুন কালেকশন এলে সবার আগে পোস্ট করুন, আর পুরনো কাস্টমারদের ফলো-আপ করুন — রিপিট অর্ডারেই আসল আয়!`;
+      return new Response(JSON.stringify({ summary }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const userPrompt = `নিচে একজন রিসেলারের পারফরম্যান্স ডেটা দেওয়া হলো (Mega Multi Shop, Bangladesh):
 
@@ -35,14 +47,14 @@ ${recentSales.slice(0, 10).map((s: any) => `- ${s.product_name} × ${s.quantity}
 3. ২-৩টি actionable পরামর্শ আয় বাড়ানোর জন্য
 ইমোজি ব্যবহার করো, কিন্তু overdo করো না।`;
 
-    const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const r = await fetch(provider!.url, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
+        Authorization: `Bearer ${provider!.key}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
+        model: provider!.model,
         messages: [
           { role: "system", content: "You are a friendly Bangladeshi reseller business coach. Always respond in Bengali (Bangla)." },
           { role: "user", content: userPrompt },
