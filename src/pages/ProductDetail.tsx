@@ -153,8 +153,8 @@ export default function ProductDetail() {
         <span className="min-w-0 truncate text-foreground">{product.name}</span>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2 md:gap-8">
-        <div>
+      <div className="grid gap-6 md:grid-cols-2 md:gap-8 [&>*]:min-w-0">
+        <div className="min-w-0">
           <div className="relative aspect-square overflow-hidden rounded-3xl border border-border bg-muted shadow-card">
             {product.images && product.images.length > 0 && product.images[selectedImage] ? (
               <img
@@ -202,7 +202,7 @@ export default function ProductDetail() {
           )}
         </div>
 
-        <div>
+        <div className="min-w-0">
           {product.shopName && (
             <a
               href={`/shop/${encodeURIComponent(product.shopName)}`}
@@ -343,7 +343,7 @@ export default function ProductDetail() {
               </div>
               <button
                 onClick={handleAdd}
-                className="flex min-w-[8rem] flex-1 items-center justify-center gap-2 rounded-full border-2 border-primary px-4 py-3 text-sm font-bold text-primary transition-colors hover:bg-primary/10"
+                className="flex min-w-[7.5rem] flex-1 items-center justify-center gap-2 rounded-full border-2 border-primary px-4 py-3 text-sm font-bold text-primary transition-colors hover:bg-primary/10"
               >
                 <ShoppingCart className="w-5 h-5" />
                 Add to Cart
@@ -357,7 +357,7 @@ export default function ProductDetail() {
                   addToCart(product, qty, selectedSize);
                   navigate("/checkout");
                 }}
-                className="flex min-w-[8rem] flex-1 items-center justify-center gap-2 rounded-full bg-gradient-primary px-4 py-3 text-sm font-bold text-white shadow-hover transition-opacity hover:opacity-90"
+                className="flex min-w-[9rem] flex-1 items-center justify-center gap-2 rounded-full bg-gradient-primary px-4 py-3 text-sm font-bold text-white shadow-hover transition-opacity hover:opacity-90"
               >
                 ⚡ এখনই কিনুন
               </button>
@@ -369,17 +369,17 @@ export default function ProductDetail() {
               <Truck className="h-5 w-5 text-primary" /> Delivery Info
             </p>
             <ul className="space-y-2 text-sm text-muted-foreground">
-              <li className="flex items-center gap-2">
-                <Truck className="h-4 w-4 shrink-0 text-primary" />
-                ঢাকায় ৳১০০ • ঢাকার বাইরে ৳১৫০ — ২–৫ কর্মদিবসে ডেলিভারি
+              <li className="flex items-start gap-2">
+                <Truck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <span className="min-w-0">ঢাকায় ৳১০০ • ঢাকার বাইরে ৳১৫০ — ২–৫ কর্মদিবসে ডেলিভারি</span>
               </li>
-              <li className="flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-500" />
-                ক্যাশ অন ডেলিভারি • bKash • Nagad — নিরাপদ পেমেন্ট
+              <li className="flex items-start gap-2">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+                <span className="min-w-0">ক্যাশ অন ডেলিভারি • bKash • Nagad — নিরাপদ পেমেন্ট</span>
               </li>
-              <li className="flex items-center gap-2">
-                <RotateCcw className="h-4 w-4 shrink-0 text-amber-500" />
-                ৭ দিনের সহজ রিটার্ন পলিসি
+              <li className="flex items-start gap-2">
+                <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                <span className="min-w-0">৭ দিনের সহজ রিটার্ন পলিসি</span>
               </li>
             </ul>
           </div>
@@ -388,17 +388,21 @@ export default function ProductDetail() {
 
       {/* Sticky mobile buy bar */}
       {product.stock > 0 && (
-        <div className="fixed inset-x-0 bottom-16 z-40 border-t border-border bg-card/95 py-2.5 pl-4 pr-[5.75rem] shadow-elevated backdrop-blur lg:hidden" style={{ paddingBottom: "calc(0.625rem + env(safe-area-inset-bottom))" }}>
-          <div className="flex items-center gap-3">
-            <div className="min-w-0">
-              <p className="truncate text-xs text-muted-foreground">{product.name}</p>
+        <div className="fixed inset-x-0 bottom-16 z-40 border-t border-border bg-card/95 py-2.5 pl-3 pr-[5.25rem] shadow-elevated backdrop-blur lg:hidden" style={{ paddingBottom: "calc(0.625rem + env(safe-area-inset-bottom))" }}>
+          <div className="flex items-center gap-2.5">
+            <div className="shrink-0">
               <p className="font-display text-lg font-extrabold leading-tight text-primary">
                 ৳{(product.discountPrice ?? product.price).toLocaleString("en-IN")}
               </p>
+              {product.discountPrice && (
+                <p className="text-[11px] leading-tight text-muted-foreground line-through">
+                  ৳{product.price.toLocaleString("en-IN")}
+                </p>
+              )}
             </div>
             <button
               onClick={handleAdd}
-              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-primary px-4 py-2.5 text-sm font-bold text-primary"
+              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-primary px-3 py-2.5 text-sm font-bold text-primary"
             >
               <ShoppingCart className="h-4 w-4" />
               Add
@@ -412,7 +416,7 @@ export default function ProductDetail() {
                 addToCart(product, qty, selectedSize);
                 navigate("/checkout");
               }}
-              className="flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-primary px-4 py-2.5 text-sm font-bold text-white shadow-hover"
+              className="flex min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-primary px-3 py-2.5 text-sm font-bold text-white shadow-hover"
             >
               <Zap className="h-4 w-4" />
               এখনই কিনুন

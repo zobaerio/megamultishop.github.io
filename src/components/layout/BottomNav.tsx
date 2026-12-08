@@ -21,13 +21,13 @@ export default function BottomNav() {
       className="lg:hidden fixed bottom-0 inset-x-0 z-50 bg-card/95 backdrop-blur border-t border-border shadow-elevated"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
-      <ul className="grid grid-cols-5">
+      <ul className="flex">
         {items.map((it) => {
           if (it.authOnly && !user) return null;
           const Icon = it.icon;
           const to = it.to === "/dashboard" && !user ? "/login" : it.to;
           return (
-            <li key={it.label}>
+            <li key={it.label} className="min-w-0 flex-1">
               <NavLink
                 to={to}
                 end={it.exact}

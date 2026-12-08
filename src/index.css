@@ -110,6 +110,9 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-family: var(--font-body);
+    /* Safety net: no page may scroll sideways on any device width.
+       `clip` (unlike `hidden`) does not break position: sticky. */
+    overflow-x: clip;
   }
 
   ::selection {

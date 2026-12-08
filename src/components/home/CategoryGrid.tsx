@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { ArrowRight, LayoutGrid } from "lucide-react";
 import { categories } from "@/data/categories";
+import { useAllProducts } from "@/hooks/useProducts";
 
 const TILE_STYLES = [
   "from-orange-500 to-rose-500",
@@ -19,6 +20,18 @@ const TILE_STYLES = [
 ];
 
 export default function CategoryGrid() {
+  // Live counts from the real catalogue (falls back to the static counts
+  // until products load) — never show a number the shop doesn't have.
+  const { products } = useAllProducts();
+  const liveReady = products.length > 0;
+  const countFor = (slug: string, subs?: { slug: string }[]) => {
+    if (!liveReady) return undefined;
+    const slugs = new Set([slug, ...(subs || []).map((s) => s.slug)]);
+    return products.reduce((n, p) => (slugs.has(p.category) ? n + 1 : n), 0);
+  };
+  const totalLive = liveReady ? products.length : undefined;
+  const totalStatic = categories.reduce((n, c) => n + (c.productCount || 0), 0);
+
   return (
     <section className="container py-8 sm:py-10">
       <div className="mb-5 flex items-end justify-between gap-3">
@@ -31,7 +44,7 @@ export default function CategoryGrid() {
             আপনার পছন্দের ক্যাটাগরি
           </h2>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            ১৩টি ক্যাটাগরি • ১০৭টি সাব-ক্যাটাগরি • ৯,৬২৫+ প্রোডাক্ট
+            ১৩টি ক্যাটাগরি • ১০৭টি সাব-ক্যাটাগরি • {(totalLive ?? totalStatic).toLocaleString("bn-BD")}টি প্রোডাক্ট
           </p>
         </div>
         <Link
@@ -63,7 +76,7 @@ export default function CategoryGrid() {
               {cat.name}
             </h3>
             <p className="mt-1 text-xs text-muted-foreground">
-              {cat.productCount.toLocaleString("bn-BD")}টি প্রোডাক্ট
+              {(countFor(cat.slug, cat.subcategories) ?? cat.productCount).toLocaleString("bn-BD")}টি প্রোডাক্ট
               {cat.subcategories?.length ? ` • ${cat.subcategories.length}টি সাব-ক্যাটাগরি` : ""}
             </p>
             <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-primary opacity-0 transition-opacity group-hover:opacity-100">
@@ -81,7 +94,7 @@ export default function CategoryGrid() {
             🛍️
           </span>
           <span className="font-display text-base font-bold">সব প্রোডাক্ট দেখুন</span>
-          <span className="mt-1 text-xs text-white/85">৯,৬২৫+ প্রোডাক্ট এক জায়গায়</span>
+          <span className="mt-1 text-xs text-white/85">{(totalLive ?? totalStatic).toLocaleString("bn-BD")}টি প্রোডাক্ট এক জায়গায়</span>
           <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-primary">
             View All <ArrowRight className="h-3.5 w-3.5" />
           </span>

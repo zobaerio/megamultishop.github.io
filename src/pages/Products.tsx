@@ -301,6 +301,15 @@ export default function Products() {
     ? categories.find((c) => c.slug === category)?.name || category
     : "All Products";
 
+  // When a top-level category is open, show its sub-categories as boxes first
+  // (owner's flow: category → sub-category boxes → that sub-category's products).
+  const activeGroup = !search ? categories.find((c) => c.slug === category) : undefined;
+  const subCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of products) m.set(p.category, (m.get(p.category) || 0) + 1);
+    return m;
+  }, [products]);
+
   const seoTitle = search
     ? `Search results for "${search}"`
     : category
@@ -431,6 +440,34 @@ export default function Products() {
           </p>
         </div>
       </div>
+
+      {/* Sub-category boxes for a top-level category */}
+      {activeGroup?.subcategories && activeGroup.subcategories.length > 0 && (
+        <section className="mb-5">
+          <h2 className="mb-3 font-display text-base font-extrabold text-foreground sm:text-lg">
+            সাব-ক্যাটাগরি বেছে নিন
+          </h2>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {activeGroup.subcategories.map((sub) => (
+              <Link
+                key={sub.id}
+                to={`/products?category=${sub.slug}`}
+                className="group rounded-2xl border border-border bg-card p-4 shadow-card transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-hover"
+              >
+                <h3 className="font-display text-sm font-bold leading-snug text-foreground group-hover:text-primary">
+                  {sub.name}
+                </h3>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {(subCounts.get(sub.slug) || 0).toLocaleString("en-IN")}টি প্রোডাক্ট
+                </p>
+              </Link>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-muted-foreground">
+            নিচে এই ক্যাটাগরির সব প্রোডাক্ট আছে — কোনো সাব-ক্যাটাগরিতে ক্লিক করলে শুধু ওই সাব-ক্যাটাগরির প্রোডাক্ট দেখাবে।
+          </p>
+        </section>
+      )}
 
       {/* Mobile: compact category chips instead of a tall sidebar */}
       <div className="lg:hidden -mx-4 px-4 mb-4">

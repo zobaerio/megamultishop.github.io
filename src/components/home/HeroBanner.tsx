@@ -37,7 +37,7 @@ export default function HeroBanner() {
               <span className="text-amber-300">সেরা দামে।</span>
             </h1>
             <p className="mt-3 max-w-lg text-sm leading-relaxed text-white/85 sm:text-base">
-              ৯,৬২৫+ প্রোডাক্ট — মেয়েদের ও ছেলেদের পোশাক, উইন্টার কালেকশন, ব্যাগ, হোম
+              ৪,৬০০+ প্রোডাক্ট — মেয়েদের ও ছেলেদের পোশাক, উইন্টার কালেকশন, ব্যাগ, হোম
               ডেকোরসহ সবকিছু। ক্যাশ অন ডেলিভারি, সারাদেশে দ্রুত ডেলিভারি।
             </p>
 
@@ -78,7 +78,7 @@ export default function HeroBanner() {
             {/* Trust stats */}
             <div className="mt-7 flex flex-wrap gap-x-6 gap-y-3 text-white">
               {[
-                { icon: Package, label: "৯,৬২৫+ প্রোডাক্ট" },
+                { icon: Package, label: "৪,৬০০+ প্রোডাক্ট" },
                 { icon: Truck, label: "সারাদেশে ডেলিভারি" },
                 { icon: ShieldCheck, label: "ক্যাশ অন ডেলিভারি" },
               ].map((s) => (

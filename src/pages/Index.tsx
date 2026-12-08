@@ -25,7 +25,7 @@ import {
 
 const MARQUEE_ITEMS = [
   "ক্যাশ অন ডেলিভারি সারাদেশে",
-  "৯,৬২৫+ প্রোডাক্ট এক জায়গায়",
+  "৪,৬০০+ প্রোডাক্ট এক জায়গায়",
   "ঢাকায় ডেলিভারি মাত্র ৳১০০",
   "৭ দিনের সহজ রিটার্ন",
   "প্রতিদিন নতুন অফার",
@@ -113,7 +113,7 @@ const Index = () => {
             <Store className="mx-auto mb-3 h-10 w-10 text-muted-foreground/50" />
             <p className="font-display text-base font-bold text-foreground">নতুন প্রোডাক্ট আসছে শীঘ্রই</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              আমাদের ক্যাটাগরিগুলো ঘুরে দেখুন — ৯,৬২৫+ প্রোডাক্ট শীঘ্রই যুক্ত হচ্ছে।
+              আমাদের ক্যাটাগরিগুলো ঘুরে দেখুন — ৪,৬০০+ প্রোডাক্ট শীঘ্রই যুক্ত হচ্ছে।
             </p>
             <Link to="/products" className="mt-4 inline-block rounded-full bg-gradient-primary px-5 py-2.5 text-sm font-bold text-white shadow-hover">
               ক্যাটাগরি দেখুন

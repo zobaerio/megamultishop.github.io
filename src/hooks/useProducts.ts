@@ -51,21 +51,35 @@ export function useProductsByReseller(resellerId: string | null) {
   return { products: data || [], loading: isLoading };
 }
 
+// Light column set for list views: everything a card/grid needs, without the
+// long description text (the detail page fetches its own full row by slug).
+const LIST_COLUMNS =
+  "id,name,slug,price,discount_price,stock,category,images,rating,review_count,sizes,shop_name,reseller_id,created_at,product_type,source_platform,source_url,affiliate_url,button_text";
+
 async function fetchAllProducts(): Promise<Product[]> {
-  // PostgREST caps each response at 1000 rows, so page through with range
-  // until every product is fetched — a single .limit() silently drops the rest.
+  // PostgREST caps each response at 1000 rows. Fetch page 1 with an exact
+  // count, then pull the remaining pages IN PARALLEL — the old sequential
+  // loop made the shop sit on a spinner for 5 slow round trips.
   const pageSize = 1000;
-  const rows: any[] = [];
-  for (let from = 0; ; from += pageSize) {
-    const { data, error } = await supabase
+  const base = () =>
+    supabase
       .from("products")
-      .select("*")
+      .select(LIST_COLUMNS, { count: "exact" })
       .order("created_at", { ascending: false })
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
-    if (error || !data || data.length === 0) break;
-    rows.push(...data);
-    if (data.length < pageSize) break;
+      .order("id", { ascending: true });
+  const first = await base().range(0, pageSize - 1);
+  if (first.error || !first.data) return [];
+  const rows: any[] = [...first.data];
+  const total = first.count ?? rows.length;
+  if (total > pageSize) {
+    const ranges: Array<[number, number]> = [];
+    for (let from = pageSize; from < total; from += pageSize) {
+      ranges.push([from, Math.min(from + pageSize, total) - 1]);
+    }
+    const pages = await Promise.all(ranges.map(([a, b]) => base().range(a, b)));
+    for (const pg of pages) {
+      if (pg.data) rows.push(...pg.data);
+    }
   }
   return rows.map(mapDbProduct);
 }
@@ -74,7 +88,8 @@ export function useAllProducts() {
   const { data, isLoading } = useQuery({
     queryKey: ["products"],
     queryFn: fetchAllProducts,
-    staleTime: 5 * 60 * 1000, // 5 min cache
+    staleTime: 10 * 60 * 1000, // 10 min cache
+    gcTime: 30 * 60 * 1000, // keep in memory so back-navigation is instant
   });
   return { products: data || [], loading: isLoading };
 }
