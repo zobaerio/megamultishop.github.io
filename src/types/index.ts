@@ -13,6 +13,10 @@ export interface Product {
   rating: number;
   reviewCount: number;
   sizes: string[];
+  /** Legacy free-text brand (products.brand) — kept in sync by the forms. */
+  brand?: string | null;
+  /** Managed brand link (products.brand_id → brands table, step 9). */
+  brandId?: string | null;
   shopName?: string | null;
   resellerId?: string | null;
   createdAt: string;

@@ -8,7 +8,7 @@ import {
   Package, ShoppingCart, Users, DollarSign, LogOut, Image,
   UserCheck, Plus, Pencil, Trash2, X, Check, XCircle, Bell,
   ChevronLeft, Upload, Search, CheckSquare, Square,
-  Loader2, MessageSquare, ExternalLink, CreditCard, Ticket, Boxes, LifeBuoy, BarChart3
+  Loader2, MessageSquare, ExternalLink, CreditCard, Ticket, Boxes, LifeBuoy, BarChart3, Tag
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import BackButton from "@/components/ui/BackButton";
@@ -19,6 +19,8 @@ import InventoryTab from "@/components/admin/InventoryTab";
 import AnalyticsTab from "@/components/admin/AnalyticsTab";
 import ReviewsModerationTab from "@/components/admin/ReviewsModerationTab";
 import SupportTicketsTab from "@/components/admin/SupportTicketsTab";
+import BrandsTab from "@/components/admin/BrandsTab";
+import BrandSelect from "@/components/product/BrandSelect";
 import ResellerApplications from "@/components/admin/ResellerApplications";
 import ResellerCentre from "@/components/admin/ResellerCentre";
 import ResellerSettings from "@/components/admin/ResellerSettings";
@@ -29,7 +31,7 @@ import ResellerPayoutStats from "@/components/admin/ResellerPayoutStats";
 import InvoiceButton from "@/components/orders/InvoiceButton";
 import { ORDER_STATUSES, ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/lib/orderStatus";
 
-type Tab = "dashboard" | "analytics" | "products" | "inventory" | "orders" | "payments" | "coupons" | "banners" | "resellers" | "notifications" | "reviews" | "support";
+type Tab = "dashboard" | "analytics" | "products" | "inventory" | "orders" | "payments" | "coupons" | "brands" | "banners" | "resellers" | "notifications" | "reviews" | "support";
 
 
 export default function AdminDashboard() {
@@ -70,6 +72,7 @@ export default function AdminDashboard() {
     { id: "orders" as Tab, label: "Orders", icon: ShoppingCart },
     { id: "payments" as Tab, label: "Payments", icon: CreditCard },
     { id: "coupons" as Tab, label: "Coupons", icon: Ticket },
+    { id: "brands" as Tab, label: "Brands", icon: Tag },
 
     { id: "banners" as Tab, label: "Banners", icon: Image },
     { id: "resellers" as Tab, label: "Resellers", icon: UserCheck },
@@ -122,6 +125,7 @@ export default function AdminDashboard() {
           {activeTab === "orders" && <OrdersTab />}
           {activeTab === "payments" && <PaymentsTab />}
           {activeTab === "coupons" && <CouponsTab />}
+          {activeTab === "brands" && <BrandsTab />}
 
           {activeTab === "banners" && <BannersTab />}
           {activeTab === "resellers" && <ResellersTab />}
@@ -329,7 +333,8 @@ function ProductsTab() {
   const ITEMS_PER_PAGE = 20;
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<any>(null);
-  const [form, setForm] = useState({ name: "", slug: "", price: "", discount_price: "", stock: "", category: "", description: "", sizes: "", copies: "1" });
+  const [form, setForm] = useState({ name: "", slug: "", price: "", discount_price: "", stock: "", category: "", description: "", sizes: "", copies: "1", brand_id: "" });
+  const [brandName, setBrandName] = useState<string | null>(null);
   const [imageFiles, setImageFiles] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [search, setSearch] = useState("");
@@ -357,7 +362,8 @@ function ProductsTab() {
   }, [fetchProducts]);
 
   const resetForm = () => {
-    setForm({ name: "", slug: "", price: "", discount_price: "", stock: "", category: "", description: "", sizes: "", copies: "1" });
+    setForm({ name: "", slug: "", price: "", discount_price: "", stock: "", category: "", description: "", sizes: "", copies: "1", brand_id: "" });
+    setBrandName(null);
     setImageFiles([]);
     setEditing(null);
     setShowForm(false);
@@ -393,11 +399,26 @@ function ProductsTab() {
       category: form.category, description: form.description,
       images: imageFiles.length > 0 ? imageFiles : [],
       sizes: sizesArray,
+      // Step 9: keep the legacy brand text column in sync with the selector.
+      brand: form.brand_id ? brandName : null,
+    };
+    // Step 9: the structured brand link (products.brand_id, migration
+    // 20261208300000) is written as a best-effort second step so product
+    // saving never breaks before that migration is applied. It only
+    // runs when a brand is selected or the product already had one.
+    const hadBrand = !!(editing as any)?.brand_id;
+    const syncBrandId = async (ids: string[]) => {
+      if (ids.length === 0 || (!form.brand_id && !hadBrand)) return;
+      const { error } = await (supabase as any)
+        .from("products")
+        .update({ brand_id: form.brand_id || null })
+        .in("id", ids);
+      if (error) toast.warning("ব্র্যান্ড লিংক সেভ হয়নি — brands মাইগ্রেশন প্রয়োগ বাকি থাকতে পারে");
     };
     if (editing) {
       const { error } = await supabase.from("products").update(payload).eq("id", editing.id);
       if (error) toast.error(error.message);
-      else { toast.success("Product updated"); resetForm(); }
+      else { await syncBrandId([editing.id]); toast.success("Product updated"); resetForm(); }
     } else {
       const copies = Math.min(5, Math.max(1, Number(form.copies) || 1));
       const ts = Date.now().toString(36);
@@ -405,9 +426,9 @@ function ProductsTab() {
         ...payload,
         slug: copies > 1 ? `${slug}-${ts}-${i + 1}` : slug,
       }));
-      const { error } = await supabase.from("products").insert(rows);
+      const { data, error } = await supabase.from("products").insert(rows).select("id");
       if (error) toast.error(error.message);
-      else { toast.success(copies > 1 ? `${copies} copies created!` : "Product created"); resetForm(); }
+      else { await syncBrandId((data || []).map((r: any) => r.id)); toast.success(copies > 1 ? `${copies} copies created!` : "Product created"); resetForm(); }
     }
   };
 
@@ -459,7 +480,9 @@ function ProductsTab() {
       stock: String(p.stock), category: p.category, description: p.description || "",
       sizes: (p.sizes || []).join(", "),
       copies: "1",
+      brand_id: p.brand_id || "",
     });
+    setBrandName(p.brand || null);
     setImageFiles(p.images || []);
     setEditing(p);
     setShowForm(true);
@@ -549,6 +572,13 @@ function ProductsTab() {
                 {categories.map((cat) => (<option key={cat.id} value={cat.slug}>{cat.icon} {cat.name}</option>))}
               </select>
             </div>
+            <BrandSelect
+              value={form.brand_id || null}
+              onChange={(id, name) => {
+                setForm({ ...form, brand_id: id || "" });
+                setBrandName(name);
+              }}
+            />
           </div>
           <div>
             <label className="block text-xs font-medium text-muted-foreground mb-1">Description</label>

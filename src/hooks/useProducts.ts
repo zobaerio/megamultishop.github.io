@@ -22,6 +22,8 @@ function mapDbProduct(p: any): Product {
     rating: p.rating ?? 4.0,
     reviewCount: p.review_count ?? 0,
     sizes: p.sizes || [],
+    brand: p.brand ?? null,
+    brandId: p.brand_id ?? null,
     shopName: p.shop_name ?? null,
     resellerId: p.reseller_id ?? null,
     createdAt: p.created_at,
@@ -54,6 +56,11 @@ export function useProductsByReseller(resellerId: string | null) {
 // Light column set for list views: everything a card/grid needs, without the
 // long description text (the detail page fetches its own full row by slug).
 const LIST_COLUMNS =
+  "id,name,slug,price,discount_price,stock,category,images,rating,review_count,sizes,brand,brand_id,shop_name,reseller_id,created_at,product_type,source_platform,source_url,affiliate_url,button_text";
+// Pre-step-9 column set: if the brands migration has not been applied
+// yet, selecting brand/brand_id would error and empty the whole shop —
+// fetchAllProducts falls back to this set in that case.
+const LEGACY_LIST_COLUMNS =
   "id,name,slug,price,discount_price,stock,category,images,rating,review_count,sizes,shop_name,reseller_id,created_at,product_type,source_platform,source_url,affiliate_url,button_text";
 
 async function fetchAllProducts(): Promise<Product[]> {
@@ -61,13 +68,18 @@ async function fetchAllProducts(): Promise<Product[]> {
   // count, then pull the remaining pages IN PARALLEL — the old sequential
   // loop made the shop sit on a spinner for 5 slow round trips.
   const pageSize = 1000;
-  const base = () =>
+  const makeBase = (columns: string) => () =>
     supabase
       .from("products")
-      .select(LIST_COLUMNS, { count: "exact" })
+      .select(columns as typeof LIST_COLUMNS, { count: "exact" })
       .order("created_at", { ascending: false })
       .order("id", { ascending: true });
-  const first = await base().range(0, pageSize - 1);
+  let base = makeBase(LIST_COLUMNS);
+  let first = await base().range(0, pageSize - 1);
+  if (first.error) {
+    base = makeBase(LEGACY_LIST_COLUMNS);
+    first = await base().range(0, pageSize - 1);
+  }
   if (first.error || !first.data) return [];
   const rows: any[] = [...first.data];
   const total = first.count ?? rows.length;

@@ -5,6 +5,7 @@ import { Search, X, PackageSearch, ArrowUpDown, SlidersHorizontal } from "lucide
 import ProductCard from "@/components/product/ProductCard";
 import { categories } from "@/data/categories";
 import { useAllProducts } from "@/hooks/useProducts";
+import { useBrands } from "@/lib/brands";
 import { useWishlist } from "@/hooks/useWishlist";
 import BackButton from "@/components/ui/BackButton";
 import SEO from "@/components/seo/SEO";
@@ -83,6 +84,7 @@ export default function Products() {
   // Shop filters (roadmap step 2)
   const [priceMin, setPriceMin] = useState("");
   const [priceMax, setPriceMax] = useState("");
+  const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
   const [selectedSizes, setSelectedSizes] = useState<string[]>([]);
   const [minRating, setMinRating] = useState(0);
   const [minDiscount, setMinDiscount] = useState(0);
@@ -91,6 +93,7 @@ export default function Products() {
   const activeFilterCount =
     (priceMin ? 1 : 0) +
     (priceMax ? 1 : 0) +
+    selectedBrands.length +
     selectedSizes.length +
     (minRating > 0 ? 1 : 0) +
     (minDiscount > 0 ? 1 : 0) +
@@ -98,16 +101,19 @@ export default function Products() {
   const clearFilters = () => {
     setPriceMin("");
     setPriceMax("");
+    setSelectedBrands([]);
     setSelectedSizes([]);
     setMinRating(0);
     setMinDiscount(0);
     setInStockOnly(false);
   };
+  const toggleBrand = (id: string) =>
+    setSelectedBrands((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   const toggleSize = (s: string) =>
     setSelectedSizes((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]));
 
-  // Sizes + price bounds available inside the current category scope
-  const { availableSizes, priceBounds } = useMemo(() => {
+  // Sizes + price bounds + brand ids available inside the current category scope
+  const { availableSizes, priceBounds, brandIdsInScope } = useMemo(() => {
     let scope = products;
     if (category) {
       const cat = categories.find((c) => c.slug === category);
@@ -117,10 +123,12 @@ export default function Products() {
       scope = scope.filter((p) => slugs.includes(p.category));
     }
     const sizeSet = new Set<string>();
+    const brandIdSet = new Set<string>();
     let lo = Infinity;
     let hi = 0;
     for (const p of scope) {
       (p.sizes || []).forEach((s) => sizeSet.add(s));
+      if (p.brandId) brandIdSet.add(p.brandId);
       const v = p.discountPrice ?? p.price;
       if (v < lo) lo = v;
       if (v > hi) hi = v;
@@ -137,8 +145,17 @@ export default function Products() {
     return {
       availableSizes: sizes,
       priceBounds: { min: Number.isFinite(lo) ? lo : 0, max: hi },
+      brandIdsInScope: brandIdSet,
     };
   }, [products, category]);
+
+  // Step 9: brand filter options = active brands that actually have
+  // products in the current scope (never an empty/dead filter option).
+  const { data: allBrands = [] } = useBrands(true);
+  const availableBrands = useMemo(
+    () => allBrands.filter((b) => brandIdsInScope.has(b.id)),
+    [allBrands, brandIdsInScope]
+  );
 
   // Sync when URL changes externally (e.g. nav from header)
   useEffect(() => {
@@ -179,6 +196,7 @@ export default function Products() {
           p.name.toLowerCase().includes(q) ||
           p.category.toLowerCase().includes(q) ||
           p.description.toLowerCase().includes(q) ||
+          (p.brand || "").toLowerCase().includes(q) ||
           p.id.toLowerCase().includes(q)
       );
     }
@@ -198,6 +216,8 @@ export default function Products() {
     const maxV = parseFloat(priceMax);
     if (Number.isFinite(minV)) result = result.filter((p) => priceOf(p) >= minV);
     if (Number.isFinite(maxV)) result = result.filter((p) => priceOf(p) <= maxV);
+    if (selectedBrands.length > 0)
+      result = result.filter((p) => p.brandId != null && selectedBrands.includes(p.brandId));
     if (selectedSizes.length > 0)
       result = result.filter((p) => (p.sizes || []).some((s) => selectedSizes.includes(s)));
     if (minRating > 0) result = result.filter((p) => p.rating >= minRating);
@@ -226,7 +246,7 @@ export default function Products() {
         );
     }
     return sorted;
-  }, [products, debouncedSearch, category, sort, priceMin, priceMax, selectedSizes, minRating, minDiscount, inStockOnly]);
+  }, [products, debouncedSearch, category, sort, priceMin, priceMax, selectedBrands, selectedSizes, minRating, minDiscount, inStockOnly]);
 
   // Reset paging when filters/search change (skip first run so URL `show` is honored)
   useEffect(() => {
@@ -235,7 +255,7 @@ export default function Products() {
       return;
     }
     setVisibleCount(PAGE_SIZE);
-  }, [debouncedSearch, category, priceMin, priceMax, selectedSizes, minRating, minDiscount, inStockOnly]);
+  }, [debouncedSearch, category, priceMin, priceMax, selectedBrands, selectedSizes, minRating, minDiscount, inStockOnly]);
 
   // Persist visibleCount to URL (?show=) so back/refresh restores position
   useEffect(() => {
@@ -360,6 +380,18 @@ export default function Products() {
           />
         </div>
       </div>
+      {availableBrands.length > 0 && (
+        <div>
+          <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">Brand (ব্র্যান্ড)</p>
+          <div className="flex flex-wrap gap-1.5">
+            {availableBrands.map((b) => (
+              <button key={b.id} type="button" onClick={() => toggleBrand(b.id)} className={chipCls(selectedBrands.includes(b.id))}>
+                {b.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {availableSizes.length > 0 && (
         <div>
           <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">Size</p>

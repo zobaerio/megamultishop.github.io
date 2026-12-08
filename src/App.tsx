@@ -18,6 +18,8 @@ const ChatBot = lazy(() => import("@/components/chat/ChatBot"));
 
 const Index = lazy(() => import("./pages/Index"));
 const Products = lazy(() => import("./pages/Products"));
+const Brands = lazy(() => import("./pages/Brands"));
+const BrandPage = lazy(() => import("./pages/BrandPage"));
 const ProductDetail = lazy(() => import("./pages/ProductDetail"));
 const Cart = lazy(() => import("./pages/Cart"));
 const Checkout = lazy(() => import("./pages/Checkout"));
@@ -108,6 +110,8 @@ const App = () => (
                         <Routes>
                           <Route path="/" element={<Index />} />
                           <Route path="/products" element={<Products />} />
+          <Route path="/brands" element={<Brands />} />
+          <Route path="/brand/:slug" element={<BrandPage />} />
                           <Route path="/product/:slug" element={<ProductDetail />} />
                           <Route path="/products/:slug" element={<ProductDetail />} />
                           <Route path="/cart" element={<Cart />} />

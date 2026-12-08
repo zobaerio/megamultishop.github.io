@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Plus, Trash2, Edit, Package, Upload, X } from "lucide-react";
+import BrandSelect from "@/components/product/BrandSelect";
 
 interface MyProduct {
   id: string;
@@ -12,6 +13,8 @@ interface MyProduct {
   description: string | null;
   images: string[];
   category: string;
+  brand: string | null;
+  brand_id: string | null;
 }
 
 const CATEGORIES = ["fashion", "electronics", "home-living", "beauty", "sports", "books", "groceries", "toys-games"];
@@ -29,13 +32,15 @@ export default function ResellerProducts({ userId }: { userId: string }) {
     image: "",
     category: "fashion",
     copies: "1",
+    brand_id: "",
   });
+  const [brandName, setBrandName] = useState<string | null>(null);
 
   const fetchMine = async () => {
     setLoading(true);
-    const { data } = await supabase
+    const { data } = await (supabase as any)
       .from("products")
-      .select("id, name, slug, price, stock, description, images, category")
+      .select("id, name, slug, price, stock, description, images, category, brand, brand_id")
       .eq("reseller_id", userId)
       .order("created_at", { ascending: false });
     setProducts((data as any) || []);
@@ -47,7 +52,8 @@ export default function ResellerProducts({ userId }: { userId: string }) {
   }, [userId]);
 
   const reset = () => {
-    setForm({ name: "", price: "", stock: "1", description: "", image: "", category: "fashion", copies: "1" });
+    setForm({ name: "", price: "", stock: "1", description: "", image: "", category: "fashion", copies: "1", brand_id: "" });
+    setBrandName(null);
     setEditingId(null);
     setShowForm(false);
   };
@@ -78,7 +84,16 @@ export default function ResellerProducts({ userId }: { userId: string }) {
       category: form.category,
       images: form.image ? [form.image] : [],
       reseller_id: userId,
+      // Step 9: keep the legacy brand text column in sync with the selector.
+      brand: form.brand_id ? brandName : null,
     };
+    // Step 9: structured brand link — included only when a brand is
+    // involved, and written via an untyped call, so saving keeps
+    // working before the brands migration is applied.
+    const editingProduct = editingId ? products.find((p) => p.id === editingId) : undefined;
+    if (form.brand_id || editingProduct?.brand_id) {
+      basePayload.brand_id = form.brand_id || null;
+    }
 
     if (editingId) {
       const { error } = await supabase.from("products").update(basePayload).eq("id", editingId);
@@ -108,7 +123,9 @@ export default function ResellerProducts({ userId }: { userId: string }) {
       image: p.images?.[0] || "",
       category: p.category,
       copies: "1",
+      brand_id: p.brand_id || "",
     });
+    setBrandName(p.brand || null);
     setShowForm(true);
   };
 
@@ -168,6 +185,13 @@ export default function ResellerProducts({ userId }: { userId: string }) {
               <option key={c} value={c}>{c}</option>
             ))}
           </select>
+          <BrandSelect
+            value={form.brand_id || null}
+            onChange={(id, name) => {
+              setForm({ ...form, brand_id: id || "" });
+              setBrandName(name);
+            }}
+          />
           {!editingId && (
             <div>
               <label className="text-xs text-muted-foreground mb-1 block">কয়টি কপি যোগ করবেন? (একই প্রোডাক্ট)</label>
