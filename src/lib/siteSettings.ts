@@ -55,3 +55,36 @@ export async function getPaymentSettings(): Promise<PaymentSettings> {
     return { bkashNumber: "", nagadNumber: "", bankDetails: "" };
   }
 }
+
+/* ── Analytics settings (Step 14) ── */
+
+export type AnalyticsSettings = {
+  ga4MeasurementId: string;
+  metaPixelId: string;
+};
+
+export const ANALYTICS_SETTING_KEYS = [
+  "ga4_measurement_id",
+  "meta_pixel_id",
+] as const;
+
+/**
+ * GA4 / Meta Pixel IDs are owner-supplied configuration, never
+ * hardcoded. Empty string = not configured = nothing is loaded.
+ * Fails soft to empty settings on any error.
+ */
+export async function getAnalyticsSettings(): Promise<AnalyticsSettings> {
+  try {
+    const { data } = await supabase
+      .from("site_settings")
+      .select("key, value")
+      .in("key", ANALYTICS_SETTING_KEYS as unknown as string[]);
+    const map = new Map((data || []).map((r) => [r.key, r.value || ""]));
+    return {
+      ga4MeasurementId: (map.get("ga4_measurement_id") || "").trim(),
+      metaPixelId: (map.get("meta_pixel_id") || "").trim(),
+    };
+  } catch {
+    return { ga4MeasurementId: "", metaPixelId: "" };
+  }
+}

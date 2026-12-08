@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import BackButton from "@/components/ui/BackButton";
 import { getWhatsAppNumber, getPaymentSettings, type PaymentSettings } from "@/lib/siteSettings";
+import { trackPurchase } from "@/lib/analytics";
 import {
   ACTIVE_BUNDLE_KEY,
   fetchActiveBundles,
@@ -380,6 +381,20 @@ export default function Checkout() {
 
       const { error: itemsError } = await supabase.from("order_items").insert(orderItems);
       if (itemsError) throw itemsError;
+
+      // Step 14: GA4 `purchase` + Meta `Purchase` with the real order
+      // total. Fire-and-forget; a complete no-op unless the owner has
+      // configured analytics IDs (see lib/analytics).
+      void trackPurchase({
+        orderId: order.id,
+        total,
+        items: items.map((i) => ({
+          id: i.product.id,
+          name: i.product.name,
+          price: i.product.discountPrice || i.product.price,
+          quantity: i.quantity,
+        })),
+      });
 
       // Clear referral after successful order
       localStorage.removeItem("mms_ref");

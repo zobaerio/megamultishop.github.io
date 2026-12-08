@@ -15,6 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import BackButton from "@/components/ui/BackButton";
 import SEO from "@/components/seo/SEO";
+import { SITE_URL, breadcrumbJsonLd, findCategoryTrail } from "@/lib/seo";
 
 import { ExternalLink } from "lucide-react";
 
@@ -30,6 +31,26 @@ export default function ProductDetail() {
   const [selectedImage, setSelectedImage] = useState(0);
   const related = useRelatedProducts(product?.category || "", product?.id || "");
   const navigate = useNavigate();
+
+  // Step 14: aggregateRating in the Product JSON-LD must reflect REAL
+  // approved reviews only — the stored products.rating/review_count
+  // fields are not recomputed when a review is hidden, so the schema
+  // is built from the same approved-reviews query the reviews section
+  // below uses (shared react-query key, so no extra fetch).
+  const { data: approvedReviews = [] } = useQuery({
+    queryKey: ["reviews", product?.id || ""],
+    queryFn: async () => {
+      const { data } = await (supabase as any)
+        .from("reviews")
+        .select("*")
+        .eq("product_id", product!.id)
+        .eq("status", "approved")
+        .order("created_at", { ascending: false });
+      return data || [];
+    },
+    enabled: !!product?.id,
+    staleTime: 2 * 60 * 1000,
+  });
 
 
   // Capture referral code from URL
@@ -128,6 +149,53 @@ export default function ProductDetail() {
     (product.description?.trim() ||
       `${product.name} — ৳${priceForSeo}. ${product.category.replace("-", " ")} at Mega Multi Shop. Fast delivery across Bangladesh with Cash on Delivery.`).slice(0, 160);
 
+  // Step 14: Product schema from real product data only. Brand is the
+  // product's actual brand (step 9) — never the seller's shop name —
+  // and aggregateRating appears only when approved reviews exist.
+  const reviewCount = approvedReviews.length;
+  const avgApprovedRating =
+    reviewCount > 0
+      ? Math.round((approvedReviews.reduce((s: number, r: any) => s + (r.rating || 0), 0) / reviewCount) * 10) / 10
+      : 0;
+  const categoryTrail = findCategoryTrail(product.category);
+  const productJsonLd: Record<string, any> = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.name,
+    description: seoDesc,
+    image: product.images?.filter(Boolean) || [],
+    sku: product.id.slice(0, 8).toUpperCase(),
+    category: categoryTrail.length ? categoryTrail[categoryTrail.length - 1].name : product.category,
+    offers: {
+      "@type": "Offer",
+      url: `${SITE_URL}/product/${product.slug}`,
+      priceCurrency: "BDT",
+      price: priceForSeo,
+      availability:
+        product.stock > 0
+          ? "https://schema.org/InStock"
+          : "https://schema.org/OutOfStock",
+    },
+  };
+  if (product.brand?.trim()) {
+    productJsonLd.brand = { "@type": "Brand", name: product.brand.trim() };
+  }
+  if (reviewCount > 0) {
+    productJsonLd.aggregateRating = {
+      "@type": "AggregateRating",
+      ratingValue: avgApprovedRating,
+      reviewCount,
+    };
+  }
+  const productBreadcrumb = breadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    ...categoryTrail.map((c) => ({
+      name: c.name,
+      path: `/products?category=${c.slug}`,
+    })),
+    { name: product.name, path: `/product/${product.slug}` },
+  ]);
+
   return (
     <div className="container overflow-x-clip py-6 pb-28 lg:pb-10">
       <SEO
@@ -136,34 +204,7 @@ export default function ProductDetail() {
         path={`/product/${product.slug}`}
         image={product.images?.[0]}
         type="product"
-        jsonLd={{
-          "@context": "https://schema.org",
-          "@type": "Product",
-          name: product.name,
-          description: seoDesc,
-          image: product.images?.filter(Boolean) || [],
-          sku: product.id.slice(0, 8).toUpperCase(),
-          category: product.category,
-          brand: { "@type": "Brand", name: product.shopName || "Mega Multi Shop" },
-          offers: {
-            "@type": "Offer",
-            url: `https://megamultishop.vercel.app/product/${product.slug}`,
-            priceCurrency: "BDT",
-            price: priceForSeo,
-            availability:
-              product.stock > 0
-                ? "https://schema.org/InStock"
-                : "https://schema.org/OutOfStock",
-          },
-          aggregateRating:
-            product.reviewCount > 0
-              ? {
-                  "@type": "AggregateRating",
-                  ratingValue: product.rating,
-                  reviewCount: product.reviewCount,
-                }
-              : undefined,
-        }}
+        jsonLd={[productJsonLd, productBreadcrumb]}
       />
       <BackButton />
       <div className="mb-4 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs text-muted-foreground sm:gap-2 sm:text-sm">

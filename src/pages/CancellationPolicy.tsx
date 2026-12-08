@@ -1,4 +1,5 @@
 import BackButton from "@/components/ui/BackButton";
+import SEO from "@/components/seo/SEO";
 
 const sections = [
   {
@@ -26,6 +27,7 @@ const sections = [
 export default function CancellationPolicy() {
   return (
     <div className="min-h-[60vh]">
+      <SEO title="অর্ডার বাতিল পলিসি — Cancellation Policy" description="Mega Multi Shop-এ অর্ডার বাতিলের নিয়ম ও প্রক্রিয়া — কখন ও কীভাবে অর্ডার বাতিল করা যায়।" path="/cancellation-policy" />
       <div className="container pt-6">
         <BackButton />
       </div>

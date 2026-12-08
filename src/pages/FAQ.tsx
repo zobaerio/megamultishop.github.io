@@ -1,4 +1,5 @@
 import BackButton from "@/components/ui/BackButton";
+import SEO from "@/components/seo/SEO";
 
 const sections = [
   {
@@ -46,6 +47,7 @@ const sections = [
 export default function FAQ() {
   return (
     <div className="min-h-[60vh]">
+      <SEO title="সাধারণ জিজ্ঞাসা — FAQ" description="অর্ডার, পেমেন্ট, ডেলিভারি ও রিটার্ন নিয়ে ক্রেতাদের সাধারণ প্রশ্নের উত্তর — Mega Multi Shop FAQ।" path="/faq" />
       <div className="container pt-6">
         <BackButton />
       </div>

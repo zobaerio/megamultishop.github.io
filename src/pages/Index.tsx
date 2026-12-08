@@ -1,4 +1,6 @@
 import { useEffect } from "react";
+import SEO from "@/components/seo/SEO";
+import { websiteJsonLd } from "@/lib/seo";
 import HeroBanner from "@/components/home/HeroBanner";
 import CategoryGrid from "@/components/home/CategoryGrid";
 import FeaturedProducts from "@/components/home/FeaturedProducts";
@@ -47,6 +49,14 @@ const Index = () => {
 
   return (
     <div className="min-h-screen">
+      {/* Step 14: home meta + WebSite/SearchAction schema. The
+          Organization schema stays static in index.html (real data). */}
+      <SEO
+        title="Mega Multi Shop - Bangladesh's Premier Online Marketplace"
+        description="Shop thousands of products at best prices in Bangladesh. Electronics, Fashion, Beauty & more with fast delivery and Cash on Delivery."
+        path="/"
+        jsonLd={websiteJsonLd()}
+      />
       <HeroBanner />
 
       {/* Promo marquee */}

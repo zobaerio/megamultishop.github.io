@@ -1,4 +1,5 @@
 import BackButton from "@/components/ui/BackButton";
+import SEO from "@/components/seo/SEO";
 
 const sections = [
   {
@@ -30,6 +31,7 @@ const sections = [
 export default function ReturnPolicy() {
   return (
     <div className="min-h-[60vh]">
+      <SEO title="রিটার্ন ও রিফান্ড পলিসি — Return & Refund Policy" description="Mega Multi Shop-এর রিটার্ন ও রিফান্ড পলিসি — সহজ রিটার্ন ও রিফান্ড প্রক্রিয়া সম্পর্কে জানুন।" path="/return-policy" />
       <div className="container pt-6">
         <BackButton />
       </div>

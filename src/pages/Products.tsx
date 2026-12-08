@@ -9,6 +9,7 @@ import { useBrands } from "@/lib/brands";
 import { useWishlist } from "@/hooks/useWishlist";
 import BackButton from "@/components/ui/BackButton";
 import SEO from "@/components/seo/SEO";
+import { breadcrumbJsonLd, categoryDisplayName, findCategoryTrail } from "@/lib/seo";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import type { Product } from "@/types";
 
@@ -343,7 +344,7 @@ export default function Products() {
   const seoTitle = search
     ? `Search results for "${search}"`
     : category
-    ? `${categories.find((c) => c.slug === category)?.name || category} — Shop online`
+    ? `${categoryDisplayName(category) || categories.find((c) => c.slug === category)?.name || category} — Shop online`
     : "All Products — Shop online in Bangladesh";
   const seoDesc = search
     ? `Search results for "${search}" at Mega Multi Shop. Browse ${filteredProducts.length} matching products with Cash on Delivery across Bangladesh.`
@@ -355,6 +356,20 @@ export default function Products() {
     : category
     ? `/products?category=${category}`
     : "/products";
+
+  // Step 14: BreadcrumbList schema for category listings
+  // (Home > Group > Subcategory), from the real category tree.
+  const categoryTrail = category ? findCategoryTrail(category) : [];
+  const listingJsonLd =
+    !search && categoryTrail.length
+      ? breadcrumbJsonLd([
+          { name: "Home", path: "/" },
+          ...categoryTrail.map((c) => ({
+            name: c.name,
+            path: `/products?category=${c.slug}`,
+          })),
+        ])
+      : undefined;
 
   const chipCls = (active: boolean) =>
     `px-2.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
@@ -462,6 +477,7 @@ export default function Products() {
         description={seoDesc}
         path={seoPath}
         noindex={!!search}
+        jsonLd={listingJsonLd}
       />
       <BackButton />
       <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">

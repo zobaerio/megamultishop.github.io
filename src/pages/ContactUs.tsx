@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Phone, Mail, MapPin, Send, Clock } from "lucide-react";
 import { toast } from "sonner";
 import BackButton from "@/components/ui/BackButton";
+import SEO from "@/components/seo/SEO";
 
 export default function ContactUs() {
   const [form, setForm] = useState({ name: "", email: "", phone: "", message: "" });
@@ -23,6 +24,7 @@ export default function ContactUs() {
 
   return (
     <div className="min-h-[60vh]">
+      <SEO title="যোগাযোগ করুন — Contact Us" description="Mega Multi Shop-এর সাথে যোগাযোগ করুন — অর্ডার, ডেলিভারি বা যেকোনো সহায়তার জন্য ফোন, ইমেইল ও WhatsApp-এ আমরা আছি।" path="/contact" />
       <div className="container pt-6">
         <BackButton />
       </div>

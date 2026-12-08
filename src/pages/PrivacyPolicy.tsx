@@ -1,4 +1,5 @@
 import BackButton from "@/components/ui/BackButton";
+import SEO from "@/components/seo/SEO";
 
 const sections = [
   {
@@ -34,6 +35,7 @@ const sections = [
 export default function PrivacyPolicy() {
   return (
     <div className="min-h-[60vh]">
+      <SEO title="প্রাইভেসি পলিসি — Privacy Policy" description="Mega Multi Shop আপনার ব্যক্তিগত তথ্য কীভাবে সংগ্রহ, ব্যবহার ও সুরক্ষা করে — প্রাইভেসি পলিসি পড়ুন।" path="/privacy-policy" />
       <div className="container pt-6">
         <BackButton />
       </div>

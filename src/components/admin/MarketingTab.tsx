@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Bell, Package, Plus, Save, ShoppingCart, Trash2, X } from "lucide-react";
+import { BarChart3, Bell, Download, Package, Plus, Rss, Save, ShoppingCart, Trash2, X } from "lucide-react";
 import {
   LOYALTY_DEFAULTS,
   LOYALTY_SETTING_KEYS,
   fetchAllBundles,
   type Bundle,
 } from "@/lib/marketing";
+import { ANALYTICS_SETTING_KEYS } from "@/lib/siteSettings";
+import { downloadProductFeed } from "@/lib/productFeed";
 
 /**
  * Step 11 admin: bundle offers, loyalty settings, abandoned carts.
@@ -29,6 +31,8 @@ export default function MarketingTab() {
       <BundlesAdmin />
       <LoyaltySettings />
       <AbandonedCarts />
+      <TrackingSettings />
+      <ProductFeedExport />
     </div>
   );
 }
@@ -418,6 +422,117 @@ function AbandonedCarts() {
           ))}
         </div>
       )}
+    </section>
+  );
+}
+
+/* ── Analytics tracking IDs (Step 14) ────────────────────────────── */
+
+function TrackingSettings() {
+  const [ga4Id, setGa4Id] = useState("");
+  const [pixelId, setPixelId] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      const { data } = await supabase
+        .from("site_settings")
+        .select("key, value")
+        .in("key", ANALYTICS_SETTING_KEYS as unknown as string[]);
+      const map = new Map((data || []).map((r: any) => [r.key, r.value || ""]));
+      if (map.get("ga4_measurement_id")) setGa4Id(String(map.get("ga4_measurement_id")));
+      if (map.get("meta_pixel_id")) setPixelId(String(map.get("meta_pixel_id")));
+    })();
+  }, []);
+
+  const save = async () => {
+    const ga = ga4Id.trim();
+    const px = pixelId.trim();
+    if (ga && !/^G-[A-Za-z0-9-]{4,}$/.test(ga)) {
+      return toast.error("GA4 Measurement ID-এর ফরম্যাট ঠিক নয় (উদাহরণ: G-XXXXXXXXXX)");
+    }
+    if (px && !/^\d{5,20}$/.test(px)) {
+      return toast.error("Meta Pixel ID শুধু সংখ্যা হয় (উদাহরণ: 123456789012345)");
+    }
+    const rows = [
+      { key: "ga4_measurement_id", value: ga },
+      { key: "meta_pixel_id", value: px },
+    ];
+    setSaving(true);
+    const { error } = await db.from("site_settings").upsert(rows, { onConflict: "key" });
+    setSaving(false);
+    if (error) return toast.error(error.message);
+    toast.success("ট্র্যাকিং সেটিংস সেভ হয়েছে");
+  };
+
+  return (
+    <section className="space-y-4">
+      <h2 className="flex items-center gap-2 font-display text-lg font-bold text-foreground">
+        <BarChart3 className="h-5 w-5 text-primary" /> অ্যানালিটিক্স ট্র্যাকিং (GA4 ও Meta Pixel)
+      </h2>
+      <div className="grid gap-3 rounded-xl border border-border bg-card p-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">Google Analytics 4 — Measurement ID</label>
+            <input className={input} value={ga4Id} onChange={(e) => setGa4Id(e.target.value)} placeholder="G-XXXXXXXXXX" />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">Meta (Facebook) Pixel ID</label>
+            <input className={input} value={pixelId} onChange={(e) => setPixelId(e.target.value)} placeholder="123456789012345" inputMode="numeric" />
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          আইডি খালি রাখলে সেই ট্র্যাকিং পুরোপুরি বন্ধ থাকবে — কোনো স্ক্রিপ্ট লোড হবে না।
+          আইডি দিলে দোকানের পেজভিউ ও সম্পন্ন অর্ডারের Purchase ইভেন্ট (আসল অর্ডার মোটসহ) পাঠানো হবে।
+          অ্যাডমিন ও রিসেলার ড্যাশবোর্ড ট্র্যাক করা হয় না।
+        </p>
+        <button onClick={save} disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-lg bg-gradient-primary py-2 text-sm font-bold text-primary-foreground disabled:opacity-50">
+          <Save className="h-4 w-4" /> {saving ? "সেভ হচ্ছে…" : "সেটিংস সেভ করুন"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/* ── Product feed export (Step 14) ───────────────────────────────── */
+
+function ProductFeedExport() {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<string>("");
+
+  const generate = async () => {
+    setBusy(true);
+    setResult("");
+    try {
+      const r = await downloadProductFeed();
+      setResult(
+        `${r.productCount.toLocaleString("en-IN")}টি প্রোডাক্ট ফিডে যুক্ত হয়েছে` +
+          (r.skippedNoImage > 0 ? ` — ছবি না থাকায় ${r.skippedNoImage}টি বাদ গেছে (Merchant Center ছবি ছাড়া প্রোডাক্ট নেয় না)।` : "।")
+      );
+      toast.success("প্রোডাক্ট ফিড ডাউনলোড হয়েছে");
+    } catch (e: any) {
+      toast.error(e?.message || "ফিড তৈরি করা যায়নি");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="space-y-4">
+      <h2 className="flex items-center gap-2 font-display text-lg font-bold text-foreground">
+        <Rss className="h-5 w-5 text-primary" /> প্রোডাক্ট ফিড (Google Merchant / Meta Catalog)
+      </h2>
+      <div className="grid gap-3 rounded-xl border border-border bg-card p-4">
+        <p className="text-xs text-muted-foreground">
+          লাইভ ক্যাটালগ থেকে Google Merchant Center ফরম্যাটে (RSS/XML) ফিড তৈরি হয় — প্রতিটি প্রোডাক্টের
+          আসল নাম, দাম, ছবি, স্টক ও লিংকসহ। ডাউনলোড করা <b>product-feed.xml</b> ফাইলটি Merchant Center বা
+          Meta Commerce Manager-এ আপলোড করুন। ক্যাটালগ বদলালে নতুন করে ফিড ডাউনলোড করে আবার আপলোড করতে হবে।
+        </p>
+        <button onClick={generate} disabled={busy} className="inline-flex items-center justify-center gap-2 rounded-lg bg-gradient-primary py-2 text-sm font-bold text-primary-foreground disabled:opacity-50">
+          <Download className="h-4 w-4" /> {busy ? "ফিড তৈরি হচ্ছে…" : "প্রোডাক্ট ফিড ডাউনলোড করুন"}
+        </button>
+        {result && <p className="text-xs text-muted-foreground">{result}</p>}
+      </div>
     </section>
   );
 }

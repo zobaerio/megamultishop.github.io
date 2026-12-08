@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { Tag, PackageSearch } from "lucide-react";
 import BackButton from "@/components/ui/BackButton";
 import SEO from "@/components/seo/SEO";
+import { breadcrumbJsonLd } from "@/lib/seo";
 import { useBrands, useBrandProductCounts } from "@/lib/brands";
 
 function BrandSkeleton() {
@@ -29,6 +30,10 @@ export default function Brands() {
         title="সব ব্র্যান্ড — Brands"
         description="Mega Multi Shop-এ পাওয়া যাচ্ছে এমন সব ব্র্যান্ডের প্রোডাক্ট কিনুন সেরা দামে, ক্যাশ অন ডেলিভারিসহ সারা বাংলাদেশে।"
         path="/brands"
+        jsonLd={breadcrumbJsonLd([
+          { name: "Home", path: "/" },
+          { name: "Brands", path: "/brands" },
+        ])}
       />
       <BackButton />
       <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">

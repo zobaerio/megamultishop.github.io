@@ -1,5 +1,6 @@
 import { Store, Truck, Shield, Users, Heart, CreditCard, Search, Phone, CheckCircle } from "lucide-react";
 import BackButton from "@/components/ui/BackButton";
+import SEO from "@/components/seo/SEO";
 
 const steps = [
   { num: "১", text: "সম্পূর্ণ ফ্রি তে রেজিস্ট্রেশন করুন আমাদের প্ল্যাটফর্মে আপনার পেইজ অথবা শপ নাম দিয়ে।" },
@@ -22,6 +23,7 @@ const features = [
 export default function AboutUs() {
   return (
     <div className="min-h-[60vh]">
+      <SEO title="আমাদের সম্পর্কে — About Us" description="Mega Multi Shop সম্পর্কে জানুন — সাশ্রয়ী দামে মানসম্মত প্রোডাক্ট, দ্রুত ডেলিভারি ও ক্যাশ অন ডেলিভারি সুবিধা সারা বাংলাদেশে।" path="/about" />
       <div className="container pt-6">
         <BackButton />
       </div>

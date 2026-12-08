@@ -1,4 +1,5 @@
 import BackButton from "@/components/ui/BackButton";
+import SEO from "@/components/seo/SEO";
 
 const sections = [
   {
@@ -30,6 +31,7 @@ const sections = [
 export default function ShippingPolicy() {
   return (
     <div className="min-h-[60vh]">
+      <SEO title="শিপিং ও ডেলিভারি পলিসি — Shipping Policy" description="সারা বাংলাদেশে ডেলিভারি চার্জ ও আনুমানিক সময় — জেলাভিত্তিক চার্জ ও ক্যাশ অন ডেলিভারি সুবিধা।" path="/shipping-policy" />
       <div className="container pt-6">
         <BackButton />
       </div>

@@ -1,4 +1,5 @@
 import BackButton from "@/components/ui/BackButton";
+import SEO from "@/components/seo/SEO";
 
 const sections = [
   {
@@ -26,6 +27,7 @@ const sections = [
 export default function Disclaimer() {
   return (
     <div className="min-h-[60vh]">
+      <SEO title="দায়স্বীকার — Disclaimer" description="Mega Multi Shop ওয়েবসাইটের তথ্য ও প্রোডাক্ট সম্পর্কিত দায়স্বীকার বিবৃতি।" path="/disclaimer" />
       <div className="container pt-6">
         <BackButton />
       </div>

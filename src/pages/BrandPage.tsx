@@ -4,6 +4,7 @@ import { Loader2, Package, Tag } from "lucide-react";
 import ProductCard from "@/components/product/ProductCard";
 import BackButton from "@/components/ui/BackButton";
 import SEO from "@/components/seo/SEO";
+import { breadcrumbJsonLd } from "@/lib/seo";
 import { useBrandBySlug } from "@/lib/brands";
 import { useAllProducts } from "@/hooks/useProducts";
 import { useWishlist } from "@/hooks/useWishlist";
@@ -52,6 +53,12 @@ export default function BrandPage() {
           `${brand.name} ব্র্যান্ডের সব প্রোডাক্ট কিনুন Mega Multi Shop থেকে সেরা দামে, ক্যাশ অন ডেলিভারিসহ।`
         }
         path={`/brand/${brand.slug}`}
+        image={brand.logoUrl || undefined}
+        jsonLd={breadcrumbJsonLd([
+          { name: "Home", path: "/" },
+          { name: "Brands", path: "/brands" },
+          { name: brand.name, path: `/brand/${brand.slug}` },
+        ])}
       />
       <BackButton />
       <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
