@@ -30,7 +30,9 @@ export default function CategoryGrid() {
     return products.reduce((n, p) => (slugs.has(p.category) ? n + 1 : n), 0);
   };
   const totalLive = liveReady ? products.length : undefined;
-  const totalStatic = categories.reduce((n, c) => n + (c.productCount || 0), 0);
+  // Fallback while loading: a conservative floor that is already true
+  // (never the 9,625 ShopBase catalogue size — the shop doesn't hold those yet).
+  const totalStatic = 4600;
 
   return (
     <section className="container py-8 sm:py-10">
