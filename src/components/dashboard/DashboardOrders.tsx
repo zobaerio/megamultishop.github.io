@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Loader2, Package, ChevronDown, CheckCircle2 } from "lucide-react";
 import InvoiceButton from "@/components/orders/InvoiceButton";
+import DeliveryInfo from "@/components/orders/DeliveryInfo";
 import { ORDER_STATUS_COLORS, ORDER_STATUS_LABELS } from "@/lib/orderStatus";
 
 const STEPS = [
@@ -177,7 +178,7 @@ export default function DashboardOrders({ userId }: { userId: string }) {
                   <p className="text-foreground">{order.full_name}</p>
                   <p className="text-muted-foreground">{order.phone}</p>
                   <p className="text-muted-foreground">{order.address}</p>
-                  <p className="text-muted-foreground">{order.city}</p>
+                  <p className="text-muted-foreground">{order.district || order.city}</p>
                 </div>
                 <div>
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">পেমেন্ট</h3>
@@ -187,6 +188,8 @@ export default function DashboardOrders({ userId }: { userId: string }) {
                   <p className="font-semibold text-foreground">মোট: ৳{Number(order.total).toLocaleString("en-US")}</p>
                 </div>
               </section>
+
+              <DeliveryInfo order={order} />
 
               {order.customer_notes && (
                 <section>

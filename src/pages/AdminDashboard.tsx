@@ -8,7 +8,7 @@ import {
   Package, ShoppingCart, Users, DollarSign, LogOut, Image,
   UserCheck, Plus, Pencil, Trash2, X, Check, XCircle, Bell,
   ChevronLeft, Upload, Search, CheckSquare, Square,
-  Loader2, MessageSquare, ExternalLink, CreditCard, Ticket, Boxes, LifeBuoy, BarChart3, Tag, Megaphone
+  Loader2, MessageSquare, ExternalLink, CreditCard, Ticket, Boxes, LifeBuoy, BarChart3, Tag, Megaphone, Truck
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import BackButton from "@/components/ui/BackButton";
@@ -21,6 +21,8 @@ import AnalyticsTab from "@/components/admin/AnalyticsTab";
 import ReviewsModerationTab from "@/components/admin/ReviewsModerationTab";
 import SupportTicketsTab from "@/components/admin/SupportTicketsTab";
 import BrandsTab from "@/components/admin/BrandsTab";
+import DeliverySettings from "@/components/admin/DeliverySettings";
+import { COURIERS, formatEtaBn } from "@/lib/delivery";
 import BrandSelect from "@/components/product/BrandSelect";
 import { normalizeSpecs, parseTagsInput } from "@/lib/productExtras";
 import ResellerApplications from "@/components/admin/ResellerApplications";
@@ -33,7 +35,7 @@ import ResellerPayoutStats from "@/components/admin/ResellerPayoutStats";
 import InvoiceButton from "@/components/orders/InvoiceButton";
 import { ORDER_STATUSES, ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/lib/orderStatus";
 
-type Tab = "dashboard" | "analytics" | "products" | "inventory" | "orders" | "payments" | "coupons" | "marketing" | "brands" | "banners" | "resellers" | "notifications" | "reviews" | "support";
+type Tab = "dashboard" | "analytics" | "products" | "inventory" | "orders" | "delivery" | "payments" | "coupons" | "marketing" | "brands" | "banners" | "resellers" | "notifications" | "reviews" | "support";
 
 
 export default function AdminDashboard() {
@@ -72,6 +74,7 @@ export default function AdminDashboard() {
     { id: "products" as Tab, label: "Products", icon: Package },
     { id: "inventory" as Tab, label: "Inventory", icon: Boxes },
     { id: "orders" as Tab, label: "Orders", icon: ShoppingCart },
+    { id: "delivery" as Tab, label: "Delivery", icon: Truck },
     { id: "payments" as Tab, label: "Payments", icon: CreditCard },
     { id: "coupons" as Tab, label: "Coupons", icon: Ticket },
     { id: "marketing" as Tab, label: "Marketing", icon: Megaphone },
@@ -126,6 +129,7 @@ export default function AdminDashboard() {
           {activeTab === "products" && <ProductsTab />}
           {activeTab === "inventory" && <InventoryTab />}
           {activeTab === "orders" && <OrdersTab />}
+          {activeTab === "delivery" && <DeliverySettings />}
           {activeTab === "payments" && <PaymentsTab />}
           {activeTab === "coupons" && <CouponsTab />}
           {activeTab === "marketing" && <MarketingTab />}
@@ -891,6 +895,72 @@ function AdminNoteEditor({ order }: { order: any }) {
   );
 }
 
+/* Step 12: manual courier assignment. The admin picks the courier
+   and types the tracking number after handing over the parcel; the
+   customer sees both on TrackOrder / My Account. When the courier
+   API integration lands (needs the owner's merchant accounts), this
+   is the seam it fills automatically. Pre-migration the columns do
+   not exist and the save simply reports the error. */
+function CourierEditor({ order, onSaved }: { order: any; onSaved: (patch: any) => void }) {
+  const [courier, setCourier] = useState(order.courier_name || "");
+  const [number, setNumber] = useState(order.courier_tracking_number || "");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    setCourier(order.courier_name || "");
+    setNumber(order.courier_tracking_number || "");
+  }, [order.id, order.courier_name, order.courier_tracking_number]);
+  const save = async () => {
+    setSaving(true);
+    const patch = {
+      courier_name: courier || null,
+      courier_tracking_number: number.trim().slice(0, 80) || null,
+    };
+    const { error } = await (supabase as any)
+      .from("orders")
+      .update(patch)
+      .eq("id", order.id);
+    setSaving(false);
+    if (error) toast.error(error.message);
+    else {
+      toast.success("কুরিয়ার তথ্য সংরক্ষিত হয়েছে");
+      onSaved(patch);
+    }
+  };
+  return (
+    <div className="mt-3 border-t border-border pt-3">
+      <p className="mb-1.5 text-xs font-semibold text-muted-foreground">
+        Courier (কাস্টমার ট্র্যাকিং পেজে দেখবে)
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <select
+          value={courier}
+          onChange={(e) => setCourier(e.target.value)}
+          className="rounded border border-input bg-background px-2 py-1.5 text-xs"
+        >
+          <option value="">— কুরিয়ার বেছে নিন —</option>
+          {COURIERS.map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </select>
+        <input
+          value={number}
+          onChange={(e) => setNumber(e.target.value)}
+          placeholder="Courier tracking number"
+          maxLength={80}
+          className="min-w-0 flex-1 rounded border border-input bg-background px-2 py-1.5 font-mono text-xs"
+        />
+        <button
+          onClick={save}
+          disabled={saving}
+          className="shrink-0 rounded bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground disabled:opacity-60"
+        >
+          {saving ? "..." : "Save"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function OrdersTab() {
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -998,6 +1068,7 @@ function OrdersTab() {
                 { label: "Name", value: o.full_name },
                 { label: "Phone", value: o.phone },
                 { label: "City", value: o.city },
+                ...(o.district ? [{ label: "District", value: o.district }] : []),
               ].map(item => (
                 <div key={item.label} className="flex justify-between">
                   <span className="text-muted-foreground">{item.label}</span>
@@ -1051,6 +1122,19 @@ function OrdersTab() {
                   <span className="font-mono text-xs text-accent">{o.referral_code}</span>
                 </div>
               )}
+              {formatEtaBn(o) && (
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Estimated Delivery</span>
+                  <span className="font-medium text-foreground">{formatEtaBn(o)}</span>
+                </div>
+              )}
+              <CourierEditor
+                order={o}
+                onSaved={(patch) => {
+                  setOrders((prev) => prev.map((x) => (x.id === o.id ? { ...x, ...patch } : x)));
+                  setSelectedOrder((prev: any) => (prev ? { ...prev, ...patch } : prev));
+                }}
+              />
               <AdminNoteEditor order={o} />
             </div>
           </div>

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import BackButton from "@/components/ui/BackButton";
 import InvoiceButton from "@/components/orders/InvoiceButton";
+import DeliveryInfo from "@/components/orders/DeliveryInfo";
 import { ORDER_STATUS_LABELS } from "@/lib/orderStatus";
 import {
   MIN_SEARCH_CHARS,
@@ -100,6 +101,24 @@ export default function TrackOrder() {
     else if (!data) setError("No order found with this tracking ID. Please check and try again.");
     else {
       const d = data as any;
+      // Step 12: the track_order RPC predates the district / courier /
+      // ETA columns, so fill any it did not return with a best-effort
+      // direct read. Wrapped so a failure (columns missing, RLS)
+      // changes nothing — the page renders exactly as before.
+      if (d && d.id && (d.district === undefined || d.courier_name === undefined)) {
+        try {
+          const { data: extra } = await (supabase as any)
+            .from("orders")
+            .select("district, courier_name, courier_tracking_number, estimated_delivery_from, estimated_delivery_to")
+            .eq("id", d.id)
+            .maybeSingle();
+          if (extra) {
+            for (const k of Object.keys(extra)) {
+              if (d[k] === undefined || d[k] === null) d[k] = extra[k];
+            }
+          }
+        } catch { /* ignore — pre-migration */ }
+      }
       setOrder(d);
       const list = (d.items || []) as OrderItem[];
       const ids = list.map((r) => r.product_id).filter(Boolean) as string[];
@@ -215,7 +234,7 @@ export default function TrackOrder() {
     lines.push(`🔖 *Tracking ID:* ${order.tracking_id}`);
     lines.push(`👤 *Name:* ${order.full_name}`);
     lines.push(`📞 *Phone:* ${order.phone}`);
-    lines.push(`📍 *Address:* ${order.address}, ${order.city}`);
+    lines.push(`📍 *Address:* ${order.address}, ${order.district || order.city}`);
     lines.push(`📦 *Status:* ${String(order.order_status).toUpperCase()}`);
     lines.push("");
     lines.push(`📦 *Items:*`);
@@ -382,6 +401,7 @@ export default function TrackOrder() {
                 })}
               </div>
             )}
+            <DeliveryInfo order={order} className="mt-4" />
           </section>
 
           {/* Section 3: Customer details */}
@@ -403,7 +423,7 @@ export default function TrackOrder() {
                   <MapPin className="w-3 h-3" /> Address
                 </p>
                 <p className="font-medium text-foreground">
-                  {order.address}, {order.city}
+                  {order.address}, {order.district || order.city}
                 </p>
               </div>
               {order.customer_notes && (

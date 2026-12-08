@@ -15,6 +15,14 @@ import {
   fetchLoyaltyQuote,
   type LoyaltyConfig,
 } from "@/lib/marketing";
+import {
+  LEGACY_DELIVERY,
+  addDays,
+  fetchDeliveryConfig,
+  toISODate,
+  zoneOfDistrict,
+  type DeliveryConfig,
+} from "@/lib/delivery";
 
 type City = "dhaka" | "outside-dhaka";
 type PaymentMethod = "bkash" | "nagad" | "bank" | "cod";
@@ -54,6 +62,10 @@ export default function Checkout() {
   const [address, setAddress] = useState("");
   const [customerNote, setCustomerNote] = useState("");
   const [city, setCity] = useState<City>("dhaka");
+  // Step 12: district-based delivery config (zones + districts).
+  // null = not loaded / migration not applied → legacy behaviour.
+  const [deliveryConfig, setDeliveryConfig] = useState<DeliveryConfig | null>(null);
+  const [districtName, setDistrictName] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
   const [txnId, setTxnId] = useState("");
   const [senderNumber, setSenderNumber] = useState("");
@@ -92,6 +104,11 @@ export default function Checkout() {
     getPaymentSettings().then(setPaySettings);
   }, []);
 
+  // Step 12: load delivery zones/districts (fails soft to null).
+  useEffect(() => {
+    fetchDeliveryConfig().then(setDeliveryConfig);
+  }, []);
+
   // Step 11: pick up a bundle chosen on the homepage.
   useEffect(() => {
     try {
@@ -123,7 +140,28 @@ export default function Checkout() {
     fetchLoyaltyBalance(user.id).then(setLoyaltyBalance);
   }, [user]);
 
-  const deliveryCharge = city === "dhaka" ? 100 : 150;
+  // Step 12: when a district is picked, its zone sets the charge and
+  // ETA window; orders.city still stores the zone's legacy key
+  // ('dhaka' / 'outside-dhaka') so the invoice label, admin views and
+  // reseller flow keep working unchanged. No district (or no config)
+  // → the legacy buttons decide, exactly the pre-step-12 behaviour.
+  const selectedDistrict =
+    deliveryConfig?.districts.find((d) => d.name === districtName) || null;
+  const selectedZone =
+    deliveryConfig && selectedDistrict
+      ? zoneOfDistrict(deliveryConfig, selectedDistrict)
+      : null;
+  const effectiveCity: City = selectedZone ? selectedZone.cityKey : city;
+  const deliveryCharge = selectedZone
+    ? selectedZone.charge
+    : city === "dhaka"
+      ? LEGACY_DELIVERY.dhaka.charge
+      : LEGACY_DELIVERY.outside.charge;
+  const etaWindow = selectedZone
+    ? { min: selectedZone.etaMinDays, max: selectedZone.etaMaxDays }
+    : effectiveCity === "dhaka"
+      ? { min: LEGACY_DELIVERY.dhaka.etaMinDays, max: LEGACY_DELIVERY.dhaka.etaMaxDays }
+      : { min: LEGACY_DELIVERY.outside.etaMinDays, max: LEGACY_DELIVERY.outside.etaMaxDays };
   // orders.discount stays coupon-only (P9 funding semantics); bundle
   // and loyalty discounts live in their own order columns.
   const discount = coupon ? coupon.amount : 0;
@@ -270,41 +308,59 @@ export default function Checkout() {
       }
 
       const newOrderId = crypto.randomUUID();
-      const { error: orderError } = await supabase
+      const orderPayload = {
+        full_name: fullName.trim().slice(0, 100),
+        phone: phone.trim().slice(0, 11),
+        address: address.trim().slice(0, 500),
+        // Step 12: city keeps the legacy zone key; the district name
+        // itself travels in its own column (step12Payload below).
+        city: effectiveCity,
+        payment_method: paymentMethod,
+        payment_status: "pending",
+        payment_txn_id: isPrepaid ? txnId.trim().slice(0, 60) : null,
+        payment_sender_number: isPrepaid ? senderNumber.trim().slice(0, 20) || null : null,
+        payment_amount: isPrepaid ? total : null,
+        payment_proof: isPrepaid ? proof : null,
+        subtotal,
+        discount,
+        // P9: record WHICH coupon produced the discount (column added
+        // by migration 20261208250000) — the commission trigger counts
+        // reseller-coupon usage and funds it from the reseller's margin.
+        coupon_code: coupon?.code || null,
+        // Step 11: bundle + loyalty discounts in their own columns.
+        // loyalty_* are re-clamped server-side by the
+        // trg_clamp_loyalty_redemption trigger — the values sent
+        // here are the customer's request, never the final word.
+        bundle_id: bundleDiscount > 0 ? bundleId : null,
+        bundle_discount: bundleDiscount > 0 ? bundleDiscount : 0,
+        loyalty_points_redeemed: loyalty ? loyalty.points : 0,
+        loyalty_discount: loyalty ? loyalty.discount : 0,
+        delivery_charge: deliveryCharge - deliveryDiscount,
+        total,
+        user_id: user?.id || null,
+        referral_code: referralCode || null,
+        // customer_notes is newer than the generated DB types (step 4)
+        customer_notes: customerNote.trim().slice(0, 500) || null,
+      };
+      // Step 12 columns (migration 20261208330000): district + the ETA
+      // snapshot from the zone window in force right now. Sent in the
+      // first insert attempt; if the columns do not exist yet the
+      // insert is retried with the legacy payload — same client id,
+      // so no duplicate order — and checkout never breaks.
+      const now = new Date();
+      const step12Payload = {
+        district: selectedDistrict ? selectedDistrict.name : null,
+        estimated_delivery_from: toISODate(addDays(now, etaWindow.min)),
+        estimated_delivery_to: toISODate(addDays(now, etaWindow.max)),
+      };
+      let { error: orderError } = await supabase
         .from("orders")
-        .insert({
-          id: newOrderId,
-          full_name: fullName.trim().slice(0, 100),
-          phone: phone.trim().slice(0, 11),
-          address: address.trim().slice(0, 500),
-          city,
-          payment_method: paymentMethod,
-          payment_status: "pending",
-          payment_txn_id: isPrepaid ? txnId.trim().slice(0, 60) : null,
-          payment_sender_number: isPrepaid ? senderNumber.trim().slice(0, 20) || null : null,
-          payment_amount: isPrepaid ? total : null,
-          payment_proof: isPrepaid ? proof : null,
-          subtotal,
-          discount,
-          // P9: record WHICH coupon produced the discount (column added
-          // by migration 20261208250000) — the commission trigger counts
-          // reseller-coupon usage and funds it from the reseller's margin.
-          coupon_code: coupon?.code || null,
-          // Step 11: bundle + loyalty discounts in their own columns.
-          // loyalty_* are re-clamped server-side by the
-          // trg_clamp_loyalty_redemption trigger — the values sent
-          // here are the customer's request, never the final word.
-          bundle_id: bundleDiscount > 0 ? bundleId : null,
-          bundle_discount: bundleDiscount > 0 ? bundleDiscount : 0,
-          loyalty_points_redeemed: loyalty ? loyalty.points : 0,
-          loyalty_discount: loyalty ? loyalty.discount : 0,
-          delivery_charge: deliveryCharge - deliveryDiscount,
-          total,
-          user_id: user?.id || null,
-          referral_code: referralCode || null,
-          // customer_notes is newer than the generated DB types (step 4)
-          customer_notes: customerNote.trim().slice(0, 500) || null,
-        } as any);
+        .insert({ id: newOrderId, ...orderPayload, ...step12Payload } as any);
+      if (orderError) {
+        ({ error: orderError } = await supabase
+          .from("orders")
+          .insert({ id: newOrderId, ...orderPayload } as any));
+      }
 
       if (orderError) throw orderError;
       const { data: tid } = await supabase.rpc("order_tracking_id" as any, { _id: newOrderId });
@@ -347,7 +403,8 @@ export default function Checkout() {
         `📞 *Phone:* ${phone}\n` +
         `📍 *Address:* ${address}\n` +
         (customerNote.trim() ? `📝 *Note:* ${customerNote.trim()}\n` : "") +
-        `🏙️ *City:* ${city === "dhaka" ? "Dhaka" : "Outside Dhaka"}\n` +
+        `🏙️ *City:* ${effectiveCity === "dhaka" ? "Dhaka" : "Outside Dhaka"}\n` +
+        (selectedDistrict ? `📍 *District:* ${selectedDistrict.name}\n` : "") +
         `💳 *Payment:* ${paymentMethod.toUpperCase()}\n` +
         (isPrepaid ? `🧾 *TrxID:* ${txnId}\n` : "") +
         (isPrepaid && senderNumber ? `📲 *Sender:* ${senderNumber}\n` : "") +
@@ -360,6 +417,7 @@ export default function Checkout() {
         (bundleDiscount > 0 ? `📦 Bundle${bundleName ? ` (${bundleName})` : ""}: -৳${bundleDiscount}\n` : "") +
         (loyaltyDiscount > 0 ? `🪙 Loyalty points (${loyalty?.points}): -৳${loyaltyDiscount}\n` : "") +
         `🚚 Delivery: ৳${deliveryCharge - deliveryDiscount}${deliveryDiscount > 0 ? " (ফ্রি ডেলিভারি কুপন)" : ""}\n` +
+        `🗓️ *আনুমানিক ডেলিভারি:* ${etaWindow.min}–${etaWindow.max} দিন\n` +
         `✅ *Total: ৳${total}*`;
 
       const encodedMsg = encodeURIComponent(message);
@@ -377,6 +435,20 @@ export default function Checkout() {
       setSubmitting(false);
     }
   };
+
+  const legacyCityButtons = (
+    <div className="flex gap-3">
+      {[
+        { value: "dhaka" as City, label: "Dhaka (৳100)" },
+        { value: "outside-dhaka" as City, label: "Outside Dhaka (৳150)" },
+      ].map((opt) => (
+        <button key={opt.value} type="button" onClick={() => setCity(opt.value)}
+          className={`flex-1 py-2.5 px-3 rounded-lg text-sm font-medium border transition-colors ${
+            city === opt.value ? "border-primary bg-primary text-primary-foreground" : "border-border hover:border-primary"
+          }`}>{opt.label}</button>
+      ))}
+    </div>
+  );
 
   return (
     <div className="container py-6 max-w-3xl">
@@ -410,20 +482,44 @@ export default function Checkout() {
               className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring text-sm"
               rows={3} placeholder="Enter your full address" required maxLength={500} />
           </div>
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-1">City *</label>
-            <div className="flex gap-3">
-              {[
-                { value: "dhaka" as City, label: "Dhaka (৳100)" },
-                { value: "outside-dhaka" as City, label: "Outside Dhaka (৳150)" },
-              ].map((opt) => (
-                <button key={opt.value} type="button" onClick={() => setCity(opt.value)}
-                  className={`flex-1 py-2.5 px-3 rounded-lg text-sm font-medium border transition-colors ${
-                    city === opt.value ? "border-primary bg-primary text-primary-foreground" : "border-border hover:border-primary"
-                  }`}>{opt.label}</button>
-              ))}
+          {deliveryConfig ? (
+            <div>
+              <label className="block text-sm font-medium text-foreground mb-1">জেলা (District) *</label>
+              <select
+                value={districtName}
+                onChange={(e) => setDistrictName(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring text-sm"
+              >
+                <option value="">— আপনার জেলা বেছে নিন —</option>
+                {deliveryConfig.zones.map((zone) => (
+                  <optgroup key={zone.id} label={`${zone.name} — ডেলিভারি ৳${zone.charge}`}>
+                    {deliveryConfig.districts
+                      .filter((d) => d.zoneId === zone.id)
+                      .map((d) => (
+                        <option key={d.id} value={d.name}>
+                          {d.nameBn ? `${d.nameBn} (${d.name})` : d.name}
+                        </option>
+                      ))}
+                  </optgroup>
+                ))}
+              </select>
+              {selectedZone ? (
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  🚚 ডেলিভারি চার্জ ৳{selectedZone.charge} • আনুমানিক ডেলিভারি: {selectedZone.etaMinDays}–{selectedZone.etaMaxDays} দিন
+                </p>
+              ) : (
+                <div className="mt-2">
+                  <p className="mb-1.5 text-xs text-muted-foreground">অথবা এলাকা বেছে নিন:</p>
+                  {legacyCityButtons}
+                </div>
+              )}
             </div>
-          </div>
+          ) : (
+            <div>
+              <label className="block text-sm font-medium text-foreground mb-1">City *</label>
+              {legacyCityButtons}
+            </div>
+          )}
           <div>
             <label className="block text-sm font-medium text-foreground mb-1">Order Note (ঐচ্ছিক)</label>
             <textarea value={customerNote} onChange={(e) => setCustomerNote(e.target.value)}
@@ -576,6 +672,10 @@ export default function Checkout() {
                   {deliveryDiscount > 0 && <span className="mr-1.5 text-muted-foreground line-through">৳{deliveryCharge}</span>}
                   ৳{deliveryCharge - deliveryDiscount}
                 </span>
+              </div>
+              <div className="flex justify-between text-xs">
+                <span className="text-muted-foreground">আনুমানিক ডেলিভারি</span>
+                <span className="text-muted-foreground">{etaWindow.min}–{etaWindow.max} দিন</span>
               </div>
               <div className="border-t border-border pt-2 flex justify-between font-bold text-lg">
                 <span>Total</span><span className="text-primary">৳{total}</span>

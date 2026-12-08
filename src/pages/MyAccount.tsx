@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { User, Package, MapPin, Phone, Mail, Save, Loader2, Lock, Coins } from "lucide-react";
 import LoyaltyTab from "@/components/account/LoyaltyTab";
+import DeliveryInfo from "@/components/orders/DeliveryInfo";
 import BackButton from "@/components/ui/BackButton";
 import {
   BD_MOBILE_HINT,
@@ -494,7 +495,15 @@ function OrdersTab({ userId }: { userId: string }) {
                   <p className="text-xs text-muted-foreground">Address</p>
                   <p className="text-foreground">{order.address}</p>
                 </div>
+                {order.district && (
+                  <div>
+                    <p className="text-xs text-muted-foreground">District (জেলা)</p>
+                    <p className="text-foreground">{order.district}</p>
+                  </div>
+                )}
               </div>
+
+              <DeliveryInfo order={order} className="mb-4" />
 
               {orderItems[order.id] && (
                 <div>

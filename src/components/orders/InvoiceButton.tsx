@@ -2,6 +2,7 @@ import { useState } from "react";
 import { FileText, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { ORDER_STATUS_LABELS } from "@/lib/orderStatus";
+import { formatEtaEn } from "@/lib/delivery";
 
 type OrderLike = {
   id: string;
@@ -20,6 +21,12 @@ type OrderLike = {
   created_at: string;
   admin_note?: string | null;
   customer_notes?: string | null;
+  // Step 12 (optional — absent on legacy orders / pre-migration)
+  district?: string | null;
+  courier_name?: string | null;
+  courier_tracking_number?: string | null;
+  estimated_delivery_from?: string | null;
+  estimated_delivery_to?: string | null;
 };
 
 type ItemLike = {
@@ -119,8 +126,8 @@ export default function InvoiceButton({
     <div class="inv"><b>INVOICE</b><br>Order: ${esc(order.tracking_id || order.id.slice(0, 8).toUpperCase())}<br>Date: ${date}<br>Status: ${esc(ORDER_STATUS_LABELS[order.order_status] || order.order_status)}</div>
   </div>
   <div class="cols">
-    <div><h4>Billed To</h4><p><b>${esc(order.full_name)}</b></p><p>${esc(order.phone)}</p><p>${esc(order.address)}${order.city ? `, ${esc(order.city === "dhaka" ? "Dhaka" : "Outside Dhaka")}` : ""}</p></div>
-    <div><h4>Payment</h4><p>Method: ${esc(order.payment_method.toUpperCase())}</p><p>Status: ${esc(order.payment_status)}</p>${order.customer_notes ? `<p>Customer Note: ${esc(order.customer_notes)}</p>` : ""}${order.admin_note ? `<p>Note: ${esc(order.admin_note)}</p>` : ""}</div>
+    <div><h4>Billed To</h4><p><b>${esc(order.full_name)}</b></p><p>${esc(order.phone)}</p><p>${esc(order.address)}${order.district ? `, ${esc(order.district)}` : ""}${order.city ? `, ${esc(order.city === "dhaka" ? "Dhaka" : "Outside Dhaka")}` : ""}</p></div>
+    <div><h4>Payment</h4><p>Method: ${esc(order.payment_method.toUpperCase())}</p><p>Status: ${esc(order.payment_status)}</p>${order.courier_name || order.courier_tracking_number ? `<p>Courier: ${esc(order.courier_name || "—")}${order.courier_tracking_number ? ` • Tracking: ${esc(order.courier_tracking_number)}` : ""}</p>` : ""}${formatEtaEn(order) ? `<p>আনুমানিক ডেলিভারি (Estimated Delivery): ${esc(formatEtaEn(order))}</p>` : ""}${order.customer_notes ? `<p>Customer Note: ${esc(order.customer_notes)}</p>` : ""}${order.admin_note ? `<p>Note: ${esc(order.admin_note)}</p>` : ""}</div>
   </div>
   <table>
     <thead><tr><th style="width:36px">#</th><th style="width:52px">ছবি</th><th>Product</th><th style="text-align:center;width:60px">Qty</th><th style="text-align:right;width:90px">Price</th><th style="text-align:right;width:100px">Amount</th></tr></thead>
