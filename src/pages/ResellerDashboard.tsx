@@ -10,6 +10,7 @@ import { inRange, rangeLabel, resolveRange, type DateRangeSelection } from "@/li
 const ResellerCharts = lazy(() => import("@/components/reseller/ResellerCharts"));
 const ResellerDateFilter = lazy(() => import("@/components/reseller/ResellerDateFilter"));
 const ResellerProducts = lazy(() => import("@/components/reseller/ResellerProducts"));
+const ResellerCatalog = lazy(() => import("@/components/reseller/ResellerCatalog"));
 const ShopNameEditor = lazy(() => import("@/components/reseller/ShopNameEditor"));
 const ResellerAISummary = lazy(() => import("@/components/reseller/ResellerAISummary"));
 const ExportReport = lazy(() => import("@/components/reseller/ExportReport"));
@@ -609,6 +610,11 @@ export default function ResellerDashboard() {
         {/* My Products */}
         <Suspense fallback={<ChartFallback />}>
           <ResellerProducts userId={user!.id} />
+        </Suspense>
+
+        {/* Shop catalog with custom pricing (phase 4) */}
+        <Suspense fallback={<ChartFallback />}>
+          <ResellerCatalog userId={user!.id} />
         </Suspense>
 
 
