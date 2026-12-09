@@ -26,6 +26,18 @@ function ProductSkeleton() {
 
 const GAP = 12; // matches Tailwind gap-3
 
+// Gradient rotation for sub-category tiles that have no product photo yet.
+const SUB_TILE_STYLES = [
+  "from-orange-500 to-rose-500",
+  "from-amber-500 to-orange-600",
+  "from-rose-500 to-pink-600",
+  "from-red-500 to-orange-500",
+  "from-orange-400 to-amber-600",
+  "from-pink-500 to-rose-500",
+  "from-orange-600 to-red-500",
+  "from-amber-400 to-orange-500",
+];
+
 function getColumnsForWidth(w: number) {
   if (w >= 1024) return 4; // lg
   if (w >= 640) return 3; // sm
@@ -340,6 +352,16 @@ export default function Products() {
     for (const p of products) m.set(p.category, (m.get(p.category) || 0) + 1);
     return m;
   }, [products]);
+  // First real product photo per subcategory slug — photo tiles for the
+  // sub-category boxes; slugs without a photo fall back to a gradient tile.
+  const subImageBySlug = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const p of products) {
+      const img = p.images?.[0];
+      if (img && !m.has(p.category)) m.set(p.category, img);
+    }
+    return m;
+  }, [products]);
 
   const seoTitle = search
     ? `Search results for "${search}"`
@@ -528,20 +550,43 @@ export default function Products() {
             সাব-ক্যাটাগরি বেছে নিন
           </h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {activeGroup.subcategories.map((sub) => (
-              <Link
-                key={sub.id}
-                to={`/products?category=${sub.slug}`}
-                className="group rounded-2xl border border-border bg-card p-4 shadow-card transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-hover"
-              >
-                <h3 className="font-display text-sm font-bold leading-snug text-foreground group-hover:text-primary">
-                  {sub.name}
-                </h3>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {(subCounts.get(sub.slug) || 0).toLocaleString("en-IN")}টি প্রোডাক্ট
-                </p>
-              </Link>
-            ))}
+            {activeGroup.subcategories.map((sub, i) => {
+              const count = subCounts.get(sub.slug) || 0;
+              const img = subImageBySlug.get(sub.slug);
+              return (
+                <Link
+                  key={sub.id}
+                  to={`/products?category=${sub.slug}`}
+                  className="group relative block h-24 overflow-hidden rounded-2xl shadow-card transition-all duration-300 hover:-translate-y-0.5 hover:shadow-hover hover:ring-2 hover:ring-primary/50 sm:h-28"
+                >
+                  {img ? (
+                    <>
+                      <img
+                        src={img}
+                        alt={sub.name}
+                        loading="lazy"
+                        className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                      <div
+                        className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent"
+                        aria-hidden
+                      />
+                    </>
+                  ) : (
+                    <div
+                      className={`absolute inset-0 bg-gradient-to-br ${SUB_TILE_STYLES[i % SUB_TILE_STYLES.length]}`}
+                      aria-hidden
+                    />
+                  )}
+                  <span className="absolute right-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-bold text-foreground shadow backdrop-blur">
+                    {count > 0 ? `${count.toLocaleString("bn-BD")}টি` : "শীঘ্রই আসছে"}
+                  </span>
+                  <h3 className="absolute bottom-2 left-3 right-3 font-display text-sm font-bold leading-snug text-white drop-shadow">
+                    {sub.name}
+                  </h3>
+                </Link>
+              );
+            })}
           </div>
           <p className="mt-3 text-xs text-muted-foreground">
             নিচে এই ক্যাটাগরির সব প্রোডাক্ট আছে — কোনো সাব-ক্যাটাগরিতে ক্লিক করলে শুধু ওই সাব-ক্যাটাগরির প্রোডাক্ট দেখাবে।

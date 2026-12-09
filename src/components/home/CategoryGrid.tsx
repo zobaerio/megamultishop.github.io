@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, LayoutGrid } from "lucide-react";
 import { categories } from "@/data/categories";
@@ -30,6 +31,25 @@ export default function CategoryGrid() {
     return products.reduce((n, p) => (slugs.has(p.category) ? n + 1 : n), 0);
   };
   const totalLive = liveReady ? products.length : undefined;
+  // First real product photo per category slug — used to make each card a
+  // photo-led tile. Derived only from products already loaded above.
+  const firstImageBySlug = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const p of products) {
+      const img = p.images?.[0];
+      if (img && !m.has(p.category)) m.set(p.category, img);
+    }
+    return m;
+  }, [products]);
+  const imageFor = (slug: string, subs?: { slug: string }[]) => {
+    const own = firstImageBySlug.get(slug);
+    if (own) return own;
+    for (const s of subs || []) {
+      const img = firstImageBySlug.get(s.slug);
+      if (img) return img;
+    }
+    return undefined;
+  };
   // Fallback while loading: a conservative floor that is already true
   // (never the 9,625 ShopBase catalogue size — the shop doesn't hold those yet).
   const totalStatic = 4600;
@@ -59,33 +79,72 @@ export default function CategoryGrid() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {categories.map((cat, i) => (
-          <Link
-            key={cat.id}
-            to={`/products?category=${cat.slug}`}
-            className="group relative overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-card transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-hover sm:p-5"
-          >
-            <div
-              className={`absolute -right-6 -top-6 h-20 w-20 rounded-full bg-gradient-to-br ${TILE_STYLES[i % TILE_STYLES.length]} opacity-10 transition-opacity group-hover:opacity-20`}
-              aria-hidden
-            />
-            <span
-              className={`mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br ${TILE_STYLES[i % TILE_STYLES.length]} text-2xl text-white shadow-hover transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6 sm:h-14 sm:w-14 sm:text-3xl`}
-            >
-              {cat.icon}
-            </span>
-            <h3 className="font-display text-sm font-bold leading-snug text-foreground transition-colors group-hover:text-primary sm:text-base">
-              {cat.name}
-            </h3>
-            <p className="mt-1 text-xs text-muted-foreground">
+        {categories.map((cat, i) => {
+          const img = imageFor(cat.slug, cat.subcategories);
+          const countText = (
+            <>
               {(countFor(cat.slug, cat.subcategories) ?? cat.productCount).toLocaleString("bn-BD")}টি প্রোডাক্ট
               {cat.subcategories?.length ? ` • ${cat.subcategories.length}টি সাব-ক্যাটাগরি` : ""}
-            </p>
-            <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-primary opacity-0 transition-opacity group-hover:opacity-100">
-              শপ করুন <ArrowRight className="h-3.5 w-3.5" />
-            </span>
-          </Link>
-        ))}
+            </>
+          );
+          return (
+            <Link
+              key={cat.id}
+              to={`/products?category=${cat.slug}`}
+              className="group relative overflow-hidden rounded-2xl border border-border bg-card shadow-card transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-hover"
+            >
+              {img ? (
+                <>
+                  {/* Photo-led tile: real product photo with readable overlay */}
+                  <div className="relative h-28 overflow-hidden sm:h-32">
+                    <img
+                      src={img}
+                      alt={cat.name}
+                      loading="lazy"
+                      className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                    <div
+                      className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent"
+                      aria-hidden
+                    />
+                    <span className="absolute left-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-base shadow backdrop-blur">
+                      {cat.icon}
+                    </span>
+                    <h3 className="absolute bottom-2.5 left-3 right-3 font-display text-sm font-bold leading-snug text-white drop-shadow sm:text-base">
+                      {cat.name}
+                    </h3>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 p-3 sm:p-4">
+                    <p className="text-xs text-muted-foreground">{countText}</p>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-primary opacity-0 transition-all duration-300 group-hover:translate-x-0.5 group-hover:opacity-100">
+                      শপ করুন <ArrowRight className="h-3.5 w-3.5" />
+                    </span>
+                  </div>
+                </>
+              ) : (
+                /* No product photo yet (e.g. empty group) — gradient tile fallback */
+                <div className="relative p-4 sm:p-5">
+                  <div
+                    className={`absolute -right-6 -top-6 h-20 w-20 rounded-full bg-gradient-to-br ${TILE_STYLES[i % TILE_STYLES.length]} opacity-10 transition-opacity group-hover:opacity-20`}
+                    aria-hidden
+                  />
+                  <span
+                    className={`mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br ${TILE_STYLES[i % TILE_STYLES.length]} text-2xl text-white shadow-hover transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6 sm:h-14 sm:w-14 sm:text-3xl`}
+                  >
+                    {cat.icon}
+                  </span>
+                  <h3 className="font-display text-sm font-bold leading-snug text-foreground transition-colors group-hover:text-primary sm:text-base">
+                    {cat.name}
+                  </h3>
+                  <p className="mt-1 text-xs text-muted-foreground">{countText}</p>
+                  <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-primary opacity-0 transition-opacity group-hover:opacity-100">
+                    শপ করুন <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+              )}
+            </Link>
+          );
+        })}
 
         {/* "View all" tile fills the 14th slot on large screens */}
         <Link
