@@ -352,13 +352,21 @@ export default function Products() {
     for (const p of products) m.set(p.category, (m.get(p.category) || 0) + 1);
     return m;
   }, [products]);
-  // First real product photo per subcategory slug — photo tiles for the
-  // sub-category boxes; slugs without a photo fall back to a gradient tile.
-  const subImageBySlug = useMemo(() => {
-    const m = new Map<string, string>();
+  // Real product photos per subcategory slug (up to 3 candidates each) —
+  // photo tiles for the sub-category boxes; slugs without a working photo
+  // fall back to a gradient tile. A photo that fails to load is skipped for
+  // the next candidate (see failedTileImgs) so tiles never look broken.
+  const [failedTileImgs, setFailedTileImgs] = useState<ReadonlySet<string>>(new Set());
+  const subImagesBySlug = useMemo(() => {
+    const m = new Map<string, string[]>();
     for (const p of products) {
       const img = p.images?.[0];
-      if (img && !m.has(p.category)) m.set(p.category, img);
+      if (!img) continue;
+      const arr = m.get(p.category) || [];
+      if (arr.length < 3 && !arr.includes(img)) {
+        arr.push(img);
+        m.set(p.category, arr);
+      }
     }
     return m;
   }, [products]);
@@ -552,7 +560,7 @@ export default function Products() {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {activeGroup.subcategories.map((sub, i) => {
               const count = subCounts.get(sub.slug) || 0;
-              const img = subImageBySlug.get(sub.slug);
+              const img = (subImagesBySlug.get(sub.slug) || []).find((u) => !failedTileImgs.has(u));
               return (
                 <Link
                   key={sub.id}
@@ -565,6 +573,13 @@ export default function Products() {
                         src={img}
                         alt={sub.name}
                         loading="lazy"
+                        onError={() =>
+                          setFailedTileImgs((prev) => {
+                            const next = new Set(prev);
+                            next.add(img);
+                            return next;
+                          })
+                        }
                         className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                       />
                       <div

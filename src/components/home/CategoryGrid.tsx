@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, LayoutGrid } from "lucide-react";
 import { categories } from "@/data/categories";
@@ -31,22 +31,29 @@ export default function CategoryGrid() {
     return products.reduce((n, p) => (slugs.has(p.category) ? n + 1 : n), 0);
   };
   const totalLive = liveReady ? products.length : undefined;
-  // First real product photo per category slug — used to make each card a
-  // photo-led tile. Derived only from products already loaded above.
-  const firstImageBySlug = useMemo(() => {
-    const m = new Map<string, string>();
+  // Real product photos per category slug (up to 3 candidates each) — used
+  // to make each card a photo-led tile. Derived only from products already
+  // loaded above. If a candidate photo fails to load, the next one is tried
+  // (see failedImgs) so a dead image never leaves a broken tile.
+  const [failedImgs, setFailedImgs] = useState<ReadonlySet<string>>(new Set());
+  const imagesBySlug = useMemo(() => {
+    const m = new Map<string, string[]>();
     for (const p of products) {
       const img = p.images?.[0];
-      if (img && !m.has(p.category)) m.set(p.category, img);
+      if (!img) continue;
+      const arr = m.get(p.category) || [];
+      if (arr.length < 3 && !arr.includes(img)) {
+        arr.push(img);
+        m.set(p.category, arr);
+      }
     }
     return m;
   }, [products]);
   const imageFor = (slug: string, subs?: { slug: string }[]) => {
-    const own = firstImageBySlug.get(slug);
-    if (own) return own;
-    for (const s of subs || []) {
-      const img = firstImageBySlug.get(s.slug);
-      if (img) return img;
+    for (const s of [slug, ...(subs || []).map((x) => x.slug)]) {
+      for (const img of imagesBySlug.get(s) || []) {
+        if (!failedImgs.has(img)) return img;
+      }
     }
     return undefined;
   };
@@ -84,7 +91,7 @@ export default function CategoryGrid() {
           const countText = (
             <>
               {(countFor(cat.slug, cat.subcategories) ?? cat.productCount).toLocaleString("bn-BD")}টি প্রোডাক্ট
-              {cat.subcategories?.length ? ` • ${cat.subcategories.length}টি সাব-ক্যাটাগরি` : ""}
+              {cat.subcategories?.length ? ` • ${cat.subcategories.length.toLocaleString("bn-BD")}টি সাব-ক্যাটাগরি` : ""}
             </>
           );
           return (
@@ -101,6 +108,13 @@ export default function CategoryGrid() {
                       src={img}
                       alt={cat.name}
                       loading="lazy"
+                      onError={() =>
+                        setFailedImgs((prev) => {
+                          const next = new Set(prev);
+                          next.add(img);
+                          return next;
+                        })
+                      }
                       className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
                     <div
