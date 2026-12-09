@@ -25,8 +25,6 @@ const STATIC_ROUTES = [
   { path: "/", changefreq: "daily", priority: "1.0" },
   { path: "/products", changefreq: "daily", priority: "0.9" },
   { path: "/brands", changefreq: "weekly", priority: "0.7" },
-  { path: "/compare", changefreq: "monthly", priority: "0.4" },
-  { path: "/track-order", changefreq: "monthly", priority: "0.6" },
   { path: "/become-reseller", changefreq: "monthly", priority: "0.7" },
   { path: "/about", changefreq: "monthly", priority: "0.5" },
   { path: "/contact", changefreq: "monthly", priority: "0.5" },
@@ -113,11 +111,13 @@ async function main() {
     entries.push(urlEntry(`${SITE_URL}${r.path}`, { ...r, lastmod: today }));
   }
 
-  // Category listings: slugs from the static tree ∪ categories that
-  // actually occur on products (both are real, browsable pages).
+  // Category listings: slugs from the static category tree ONLY
+  // (13 groups + 107 subcategories = 120 real, browsable listings).
+  // Product `category` values are deliberately NOT unioned in: legacy
+  // products still carry Lovable-era category names (Beauty, Books,
+  // Groceries…) that are not real category pages.
   const products = await fetchAll(baseUrl, anonKey, "products", "slug,category,updated_at");
   const categorySlugs = new Set(categorySlugsFromTree());
-  for (const p of products) if (p.category) categorySlugs.add(p.category);
   for (const slug of [...categorySlugs].sort()) {
     entries.push(
       urlEntry(`${SITE_URL}/products?category=${encodeURIComponent(slug)}`, {

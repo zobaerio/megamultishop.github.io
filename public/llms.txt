@@ -1,0 +1,62 @@
+# Mega Multi Shop (MegaMultiShop)
+
+Mega Multi Shop is an online shopping marketplace in Bangladesh with 9,521 products across fashion, winter clothing, home goods, electronics and accessories, with Cash on Delivery and delivery across Bangladesh.
+
+Website: https://megamultishop.vercel.app/
+
+## Categories
+
+The shop has 13 category groups with 107 subcategories:
+
+- জেন্টস উইন্টার (Gents Winter): https://megamultishop.vercel.app/products?category=gents-winter
+- লেডিস উইন্টার (Ladies Winter): https://megamultishop.vercel.app/products?category=ladies-winter
+- কিডস উইন্টার (Kids Winter): https://megamultishop.vercel.app/products?category=kids-winter
+- ছেলেদের পোশাক (Men's Clothing): https://megamultishop.vercel.app/products?category=mens-clothing
+- মেয়েদের পোশাক (Women's Clothing): https://megamultishop.vercel.app/products?category=womens-clothing
+- বেবি কালেকশন (Baby Collection): https://megamultishop.vercel.app/products?category=baby-collection
+- হোম অ্যান্ড ডেকোর (Home & Decor): https://megamultishop.vercel.app/products?category=home-decor
+- ইলেকট্রনিক্স এবং গ্যাজেট (Electronics & Gadgets): https://megamultishop.vercel.app/products?category=electronics-gadget
+- জুয়েলারি এন্ড এক্সেসরিজ (Jewellery & Accessories): https://megamultishop.vercel.app/products?category=jewellery-accessories
+- কাপল এন্ড কম্বো (Couple & Combo): https://megamultishop.vercel.app/products?category=couple-combo
+- সিজোনাল প্রোডাক্ট (Seasonal Products): https://megamultishop.vercel.app/products?category=seasonal-products
+- অন্যান্য ক্যাটেগরি (Other Categories): https://megamultishop.vercel.app/products?category=other-category
+- ব্যাগ কালেকশন (Bag Collection): https://megamultishop.vercel.app/products?category=bag-collection
+
+## Delivery
+
+- Delivery charge: ৳100 inside Dhaka, ৳150 outside Dhaka.
+- Delivery time: 2–5 working days.
+
+## Payment
+
+Customers can pay with:
+
+- Cash on Delivery (COD)
+- bKash (Send Money)
+- Nagad (Send Money)
+- Bank Transfer
+
+## Returns
+
+Products can be returned within 7 days. See the return policy: https://megamultishop.vercel.app/return-policy
+
+## Reseller programme
+
+Anyone can join the Mega Multi Shop reseller programme, set their own selling prices on shop products, and earn the profit on orders they place for their customers. Details and registration: https://megamultishop.vercel.app/become-reseller
+
+## Contact
+
+- Phone: +880 1317 832 848
+- Email: support@megamultishop.com
+- Address: সাতক্ষীরা, খুলনা, বাংলাদেশ (Satkhira, Khulna, Bangladesh)
+
+## Key pages
+
+- Home: https://megamultishop.vercel.app/
+- All products: https://megamultishop.vercel.app/products
+- Brands: https://megamultishop.vercel.app/brands
+- Become a reseller: https://megamultishop.vercel.app/become-reseller
+- FAQ: https://megamultishop.vercel.app/faq
+- About: https://megamultishop.vercel.app/about
+- Contact: https://megamultishop.vercel.app/contact
+- Sitemap: https://megamultishop.vercel.app/sitemap.xml

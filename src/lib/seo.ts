@@ -29,29 +29,6 @@ export function breadcrumbJsonLd(crumbs: Crumb[]): Record<string, any> {
   };
 }
 
-/**
- * Home-page WebSite schema with a SearchAction pointing at the shop's
- * real search URL (/products?search=…). The Organization schema lives
- * statically in index.html (real name/logo/contact), so it is not
- * duplicated here.
- */
-export function websiteJsonLd(): Record<string, any> {
-  return {
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    name: SITE_NAME,
-    url: `${SITE_URL}/`,
-    potentialAction: {
-      "@type": "SearchAction",
-      target: {
-        "@type": "EntryPoint",
-        urlTemplate: `${SITE_URL}/products?search={search_term_string}`,
-      },
-      "query-input": "required name=search_term_string",
-    },
-  };
-}
-
 export interface CategoryTrailEntry {
   name: string;
   slug: string;

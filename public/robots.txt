@@ -3,5 +3,62 @@ Allow: /
 Disallow: /admin
 Disallow: /checkout
 Disallow: /my-account
+Disallow: /reseller-dashboard
+Disallow: /login
+Disallow: /cart
+
+User-agent: GPTBot
+Allow: /
+Disallow: /admin
+Disallow: /checkout
+Disallow: /my-account
+Disallow: /reseller-dashboard
+Disallow: /login
+Disallow: /cart
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /checkout
+Disallow: /my-account
+Disallow: /reseller-dashboard
+Disallow: /login
+Disallow: /cart
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /admin
+Disallow: /checkout
+Disallow: /my-account
+Disallow: /reseller-dashboard
+Disallow: /login
+Disallow: /cart
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /admin
+Disallow: /checkout
+Disallow: /my-account
+Disallow: /reseller-dashboard
+Disallow: /login
+Disallow: /cart
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /admin
+Disallow: /checkout
+Disallow: /my-account
+Disallow: /reseller-dashboard
+Disallow: /login
+Disallow: /cart
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /admin
+Disallow: /checkout
+Disallow: /my-account
+Disallow: /reseller-dashboard
+Disallow: /login
+Disallow: /cart
 
 Sitemap: https://megamultishop.vercel.app/sitemap.xml
