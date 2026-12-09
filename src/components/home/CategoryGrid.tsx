@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, LayoutGrid } from "lucide-react";
 import { categories } from "@/data/categories";
 import { useAllProducts } from "@/hooks/useProducts";
+import { PRODUCT_COUNT_FLOOR } from "@/lib/siteStats";
 
 const TILE_STYLES = [
   "from-orange-500 to-rose-500",
@@ -57,9 +58,9 @@ export default function CategoryGrid() {
     }
     return undefined;
   };
-  // Fallback while loading: a conservative floor that is already true
-  // (never the 9,625 ShopBase catalogue size — the shop doesn't hold those yet).
-  const totalStatic = 4600;
+  // Fallback while loading: the shared conservative floor from siteStats
+  // (never the 9,625 ShopBase catalogue size — the shop doesn't hold those).
+  const totalStatic = PRODUCT_COUNT_FLOOR;
 
   return (
     <section className="container py-8 sm:py-10">
@@ -103,7 +104,7 @@ export default function CategoryGrid() {
               {img ? (
                 <>
                   {/* Photo-led tile: real product photo with readable overlay */}
-                  <div className="relative h-28 overflow-hidden sm:h-32">
+                  <div className="relative h-36 overflow-hidden sm:h-32">
                     <img
                       src={img}
                       alt={cat.name}
@@ -124,13 +125,13 @@ export default function CategoryGrid() {
                     <span className="absolute left-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-base shadow backdrop-blur">
                       {cat.icon}
                     </span>
-                    <h3 className="absolute bottom-2.5 left-3 right-3 font-display text-sm font-bold leading-snug text-white drop-shadow sm:text-base">
+                    <h3 className="absolute bottom-2.5 left-3 right-3 font-display text-[15px] font-bold leading-snug text-white drop-shadow sm:text-base">
                       {cat.name}
                     </h3>
                   </div>
                   <div className="flex items-center justify-between gap-2 p-3 sm:p-4">
-                    <p className="text-xs text-muted-foreground">{countText}</p>
-                    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-primary opacity-0 transition-all duration-300 group-hover:translate-x-0.5 group-hover:opacity-100">
+                    <p className="text-[13px] leading-snug text-muted-foreground">{countText}</p>
+                    <span className="hidden shrink-0 items-center gap-1 text-xs font-bold text-primary opacity-0 transition-all duration-300 group-hover:translate-x-0.5 group-hover:opacity-100 sm:inline-flex">
                       শপ করুন <ArrowRight className="h-3.5 w-3.5" />
                     </span>
                   </div>
@@ -147,11 +148,11 @@ export default function CategoryGrid() {
                   >
                     {cat.icon}
                   </span>
-                  <h3 className="font-display text-sm font-bold leading-snug text-foreground transition-colors group-hover:text-primary sm:text-base">
+                  <h3 className="font-display text-[15px] font-bold leading-snug text-foreground transition-colors group-hover:text-primary sm:text-base">
                     {cat.name}
                   </h3>
-                  <p className="mt-1 text-xs text-muted-foreground">{countText}</p>
-                  <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-primary opacity-0 transition-opacity group-hover:opacity-100">
+                  <p className="mt-1 text-[13px] leading-snug text-muted-foreground">{countText}</p>
+                  <span className="mt-3 hidden items-center gap-1 text-xs font-bold text-primary opacity-0 transition-opacity group-hover:opacity-100 sm:inline-flex">
                     শপ করুন <ArrowRight className="h-3.5 w-3.5" />
                   </span>
                 </div>

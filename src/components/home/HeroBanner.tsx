@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Search, Truck, ShieldCheck, BadgePercent, ArrowRight, Sparkles, Package } from "lucide-react";
 import heroBanner from "@/assets/hero-banner.jpg";
 import { categories } from "@/data/categories";
+import { PRODUCT_COUNT_LABEL } from "@/lib/siteStats";
 
 const HERO_CHIPS = categories.slice(0, 8);
 
@@ -23,26 +24,26 @@ export default function HeroBanner() {
       <div className="absolute -top-24 -right-24 h-96 w-96 rounded-full bg-accent/30 blur-3xl" aria-hidden />
       <div className="absolute -bottom-32 -left-16 h-80 w-80 rounded-full bg-secondary/40 blur-3xl" aria-hidden />
 
-      <div className="relative container py-10 sm:py-14 lg:py-16">
-        <div className="grid items-center gap-8 lg:grid-cols-2">
+      <div className="relative container py-6 sm:py-14 lg:py-16">
+        <div className="grid items-center gap-6 lg:grid-cols-2 lg:gap-8">
           {/* Copy */}
           <div className="animate-fade-in-up">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/30 backdrop-blur">
               <Sparkles className="h-3.5 w-3.5" />
               বাংলাদেশের নিজস্ব মার্কেটপ্লেস
             </span>
-            <h1 className="mt-4 text-3xl font-extrabold leading-[1.15] text-white sm:text-5xl lg:text-[3.4rem]">
+            <h1 className="mt-3 text-[1.7rem] font-extrabold leading-[1.2] text-white sm:mt-4 sm:text-5xl sm:leading-[1.15] lg:text-[3.4rem]">
               সবকিছু এক জায়গায়,
               <br />
               <span className="text-amber-300">সেরা দামে।</span>
             </h1>
             <p className="mt-3 max-w-lg text-sm leading-relaxed text-white/85 sm:text-base">
-              ৪,৬০০+ প্রোডাক্ট — মেয়েদের ও ছেলেদের পোশাক, উইন্টার কালেকশন, ব্যাগ, হোম
+              {PRODUCT_COUNT_LABEL} প্রোডাক্ট — মেয়েদের ও ছেলেদের পোশাক, উইন্টার কালেকশন, ব্যাগ, হোম
               ডেকোরসহ সবকিছু। ক্যাশ অন ডেলিভারি, সারাদেশে দ্রুত ডেলিভারি।
             </p>
 
             {/* Hero search */}
-            <form onSubmit={handleSearch} className="mt-6 flex max-w-xl items-center rounded-2xl bg-white p-1.5 shadow-elevated">
+            <form onSubmit={handleSearch} className="mt-4 flex max-w-xl items-center rounded-2xl bg-white p-1.5 shadow-elevated sm:mt-6">
               <Search className="ml-2 h-5 w-5 shrink-0 text-muted-foreground" />
               <input
                 type="text"
@@ -59,7 +60,7 @@ export default function HeroBanner() {
               </button>
             </form>
 
-            <div className="mt-5 flex flex-wrap items-center gap-3">
+            <div className="mt-4 flex flex-wrap items-center gap-3 sm:mt-5">
               <Link
                 to="/products"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-white px-5 py-3 text-sm font-bold text-primary shadow-elevated transition-transform hover:-translate-y-0.5"
@@ -76,9 +77,9 @@ export default function HeroBanner() {
             </div>
 
             {/* Trust stats */}
-            <div className="mt-7 flex flex-wrap gap-x-6 gap-y-3 text-white">
+            <div className="mt-5 flex flex-wrap gap-x-6 gap-y-3 text-white sm:mt-7">
               {[
-                { icon: Package, label: "৪,৬০০+ প্রোডাক্ট" },
+                { icon: Package, label: `${PRODUCT_COUNT_LABEL} প্রোডাক্ট` },
                 { icon: Truck, label: "সারাদেশে ডেলিভারি" },
                 { icon: ShieldCheck, label: "ক্যাশ অন ডেলিভারি" },
               ].map((s) => (
@@ -96,7 +97,7 @@ export default function HeroBanner() {
               <img
                 src={heroBanner}
                 alt="Mega Multi Shop — সেরা অফার"
-                className="h-64 w-full object-cover sm:h-80 lg:h-[26rem]"
+                className="h-52 w-full object-cover sm:h-80 lg:h-[26rem]"
                 loading="eager"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
@@ -117,7 +118,7 @@ export default function HeroBanner() {
             </div>
 
             {/* Floating badges */}
-            <div className="absolute -left-3 top-6 flex animate-float items-center gap-2 rounded-2xl bg-white px-3 py-2 shadow-elevated sm:-left-6">
+            <div className="absolute left-3 top-3 flex animate-float items-center gap-2 rounded-2xl bg-white px-3 py-2 shadow-elevated sm:-left-6 sm:top-6">
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-primary text-white">
                 <BadgePercent className="h-4 w-4" />
               </span>
@@ -126,7 +127,7 @@ export default function HeroBanner() {
                 <span className="block font-medium text-muted-foreground">সেরা দামে কিনুন</span>
               </span>
             </div>
-            <div className="absolute -bottom-4 right-4 flex animate-float-slow items-center gap-2 rounded-2xl bg-white px-3 py-2 shadow-elevated">
+            <div className="absolute bottom-3 right-3 flex animate-float-slow items-center gap-2 rounded-2xl bg-white px-3 py-2 shadow-elevated sm:-bottom-4 sm:right-4">
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500 text-white">
                 <Truck className="h-4 w-4" />
               </span>
@@ -139,7 +140,7 @@ export default function HeroBanner() {
         </div>
 
         {/* Quick category chips */}
-        <div className="mt-10 flex gap-2 overflow-x-auto pb-1 scrollbar-hide lg:mt-12">
+        <div className="mt-6 flex gap-2 overflow-x-auto pb-1 scrollbar-hide sm:mt-10 lg:mt-12">
           {HERO_CHIPS.map((cat) => (
             <Link
               key={cat.id}

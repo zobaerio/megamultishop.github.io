@@ -3,6 +3,12 @@ import { Download, X, Share } from "lucide-react";
 
 const DISMISS_KEY = "mms_install_dismissed_at";
 const DISMISS_DAYS = 3;
+const SESSION_KEY = "mms_install_shown_session";
+// Never pop the install card over the hero on first paint: it arms only
+// after the visitor has scrolled a bit or spent ~20s on the site, and it
+// shows at most once per session.
+const ARM_DELAY_MS = 20000;
+const ARM_SCROLL_PX = 600;
 
 type BIPEvent = Event & {
   prompt: () => Promise<void>;
@@ -30,16 +36,18 @@ function recentlyDismissed() {
 
 export default function InstallPrompt() {
   const [deferred, setDeferred] = useState<BIPEvent | null>(null);
-  const [show, setShow] = useState(false);
   const [iosHint, setIosHint] = useState(false);
+  const [armed, setArmed] = useState(false);
+  const [show, setShow] = useState(false);
 
+  // Capture the install opportunity (but do not show it yet).
   useEffect(() => {
     if (isStandalone() || recentlyDismissed()) return;
+    if (sessionStorage.getItem(SESSION_KEY)) return;
 
     const onBIP = (e: Event) => {
       e.preventDefault();
       setDeferred(e as BIPEvent);
-      setShow(true);
     };
     window.addEventListener("beforeinstallprompt", onBIP);
 
@@ -49,24 +57,38 @@ export default function InstallPrompt() {
     };
     window.addEventListener("appinstalled", onInstalled);
 
-    // iOS Safari has no beforeinstallprompt — show manual hint after delay
-    if (isIOS()) {
-      const t = setTimeout(() => {
-        setIosHint(true);
-        setShow(true);
-      }, 2500);
-      return () => {
-        clearTimeout(t);
-        window.removeEventListener("beforeinstallprompt", onBIP);
-        window.removeEventListener("appinstalled", onInstalled);
-      };
-    }
+    // iOS Safari has no beforeinstallprompt — the manual hint becomes
+    // available immediately but is still gated by the arming effect below.
+    if (isIOS()) setIosHint(true);
 
     return () => {
       window.removeEventListener("beforeinstallprompt", onBIP);
       window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
+
+  // Arming: first meaningful scroll or ~20s on site, whichever comes first.
+  useEffect(() => {
+    if (armed) return;
+    const onScroll = () => {
+      if (window.scrollY > ARM_SCROLL_PX) setArmed(true);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    const t = setTimeout(() => setArmed(true), ARM_DELAY_MS);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      clearTimeout(t);
+    };
+  }, [armed]);
+
+  // Show once per session, only when armed and an install path exists.
+  useEffect(() => {
+    if (!armed || show) return;
+    if (!deferred && !iosHint) return;
+    if (sessionStorage.getItem(SESSION_KEY)) return;
+    sessionStorage.setItem(SESSION_KEY, "1");
+    setShow(true);
+  }, [armed, deferred, iosHint, show]);
 
   const dismiss = () => {
     localStorage.setItem(DISMISS_KEY, String(Date.now()));

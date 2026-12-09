@@ -41,7 +41,7 @@ const SUB_TILE_STYLES = [
 function getColumnsForWidth(w: number) {
   if (w >= 1024) return 4; // lg
   if (w >= 640) return 3; // sm
-  return 3; // mobile: 3 per row
+  return 2; // mobile: 2 per row — 3-across at ~101px was too cramped to read
 }
 
 type RowProps = {

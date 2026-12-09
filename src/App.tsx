@@ -80,7 +80,9 @@ const App = () => (
             <CurrencyProvider>
             <CompareProvider>
             <Toaster />
-            <Sonner />
+            {/* Mobile: lift toasts above the bottom nav (64px) + chat FAB so
+                they never cover nav, FAB, or page CTAs. Desktop unchanged. */}
+            <Sonner mobileOffset={{ bottom: 152, left: 12, right: 12 }} />
             <SplashScreen />
             <InstallPrompt />
             <OfflineIndicator />

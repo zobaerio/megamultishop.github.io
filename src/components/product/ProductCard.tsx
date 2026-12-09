@@ -196,7 +196,7 @@ export default function ProductCard({ product, isWishlisted, onToggleWishlist }:
           {product.stock > 0 && (
             <button
               onClick={handleAddToCart}
-              className="shrink-0 rounded-full bg-gradient-primary p-1.5 text-white shadow-hover transition-all hover:scale-110 active:scale-95 md:hidden"
+              className="shrink-0 rounded-full bg-gradient-primary p-2 text-white shadow-hover transition-all hover:scale-110 active:scale-95 md:hidden"
               aria-label="Add to cart"
             >
               <ShoppingCart className="h-4 w-4" />
