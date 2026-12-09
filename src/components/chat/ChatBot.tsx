@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { useLocation } from "react-router-dom";
-import { MessageCircle, X, Send, Bot, Sparkles, FileDown, FileText, Share2, Copy, Link2 } from "lucide-react";
+import { MessageCircle, X, Send, Bot, Sparkles, FileDown, FileText, Share2, Copy, Link2, Mic, MicOff, Volume2, VolumeX } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -9,6 +9,35 @@ import ShareLinkDialog from "@/components/share/ShareLinkDialog";
 import { toast } from "sonner";
 
 type Msg = { role: "user" | "assistant"; content: string };
+
+// ---- Voice (Web Speech API) — feature-detected, zero server changes ----
+const speechSupported = typeof window !== "undefined" && "speechSynthesis" in window;
+const recognitionSupported =
+  typeof window !== "undefined" &&
+  !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+
+/** Strip markdown / links / emojis so a reply can be read aloud cleanly. */
+function cleanTextForSpeech(text: string): string {
+  let t = text
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1") // [label](url) -> label
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/[*_#`>~|]/g, "")
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "") // emoji & symbols
+    .replace(/\s+/g, " ")
+    .trim();
+  if (t.length > 400) {
+    const cut = t.slice(0, 400);
+    const lastEnd = Math.max(
+      cut.lastIndexOf("।"),
+      cut.lastIndexOf("."),
+      cut.lastIndexOf("!"),
+      cut.lastIndexOf("?"),
+      cut.lastIndexOf(",")
+    );
+    t = (lastEnd > 120 ? cut.slice(0, lastEnd + 1) : cut).trim();
+  }
+  return t;
+}
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/chat`;
 
@@ -35,6 +64,18 @@ export default function ChatBot() {
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [shareBlob, setShareBlob] = useState<{ blob: Blob; filename: string; mimeType: string; title: string } | null>(null);
+  // Voice state
+  const [voiceOn, setVoiceOn] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("mms_assistant_voice") === "on";
+    } catch {
+      return false;
+    }
+  });
+  const [listening, setListening] = useState(false);
+  const [voiceHint, setVoiceHint] = useState<string | null>(null);
+  const recognitionRef = useRef<any>(null);
+  const prevLoadingRef = useRef(false);
   const location = useLocation();
   const { isReseller, session, profile } = useAuth();
 
@@ -124,6 +165,7 @@ export default function ChatBot() {
 
   const send = async (text: string) => {
     if (!text.trim() || isLoading) return;
+    if (speechSupported) window.speechSynthesis.cancel();
     const userMsg: Msg = { role: "user", content: text.trim() };
     const updated = [...messages, userMsg];
     setMessages(updated);
@@ -141,6 +183,122 @@ export default function ChatBot() {
   };
 
   const clearChat = () => setMessages([]);
+
+  // ---- Voice output (TTS) ----
+  const speak = (text: string) => {
+    if (!speechSupported) return;
+    const clean = cleanTextForSpeech(text);
+    if (!clean) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(clean);
+    const bnVoice = window.speechSynthesis
+      .getVoices()
+      .find((v) => v.lang?.toLowerCase().startsWith("bn"));
+    if (bnVoice) utter.voice = bnVoice;
+    utter.rate = 1.0;
+    window.speechSynthesis.speak(utter);
+  };
+
+  const toggleVoice = () => {
+    setVoiceOn((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("mms_assistant_voice", next ? "on" : "off");
+      } catch {
+        /* ignore */
+      }
+      if (!next && speechSupported) window.speechSynthesis.cancel();
+      return next;
+    });
+  };
+
+  // Speak each new assistant reply once streaming finishes
+  useEffect(() => {
+    if (prevLoadingRef.current && !isLoading && voiceOn) {
+      const last = messages[messages.length - 1];
+      if (last?.role === "assistant" && last.content) speak(last.content);
+    }
+    prevLoadingRef.current = isLoading;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoading, messages, voiceOn]);
+
+  // ---- Voice input (speech recognition, bn-BD) ----
+  const stopListening = () => {
+    try {
+      recognitionRef.current?.stop();
+    } catch {
+      /* ignore */
+    }
+    recognitionRef.current = null;
+    setListening(false);
+  };
+
+  const startListening = () => {
+    const Ctor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!Ctor) return;
+    setVoiceHint(null);
+    const rec = new Ctor();
+    rec.lang = "bn-BD";
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.onresult = (event: any) => {
+      let interim = "";
+      let finalText = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const res = event.results[i];
+        if (res.isFinal) finalText += res[0].transcript;
+        else interim += res[0].transcript;
+      }
+      if (interim) setInput(interim);
+      if (finalText.trim()) {
+        setInput("");
+        send(finalText); // auto-send through the normal send path
+      }
+    };
+    rec.onerror = (event: any) => {
+      recognitionRef.current = null;
+      setListening(false);
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        setVoiceHint("🎤 মাইক্রোফোনের অনুমতি দিন — ব্রাউজারে মাইক অ্যাক্সেস চালু করে আবার চেষ্টা করুন।");
+      } else if (event.error === "no-speech") {
+        setVoiceHint("🎤 কিছু শোনা যায়নি — মাইক বাটনে চাপ দিয়ে আবার বলুন।");
+      } else if (event.error !== "aborted") {
+        setVoiceHint("🎤 ভয়েস ইনপুটে সমস্যা হয়েছে — আবার চেষ্টা করুন।");
+      }
+    };
+    rec.onend = () => {
+      recognitionRef.current = null;
+      setListening(false);
+    };
+    recognitionRef.current = rec;
+    try {
+      rec.start();
+      setListening(true);
+    } catch {
+      recognitionRef.current = null;
+      setListening(false);
+    }
+  };
+
+  // Stop voice I/O when the widget unmounts
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.abort();
+      } catch {
+        /* ignore */
+      }
+      if (speechSupported) window.speechSynthesis.cancel();
+    };
+  }, []);
+
+  const handleToggleOpen = () => {
+    if (open) {
+      stopListening();
+      if (speechSupported) window.speechSynthesis.cancel();
+    }
+    setOpen(!open);
+  };
 
   const exportChat = (fmt: "csv" | "pdf") => {
     const records = messages.map((m) => ({
@@ -185,7 +343,7 @@ export default function ChatBot() {
     <>
       {/* Floating button */}
       <button
-        onClick={() => setOpen(!open)}
+        onClick={handleToggleOpen}
         className="fixed bottom-24 right-5 z-50 w-11 h-11 rounded-full bg-gradient-primary text-primary-foreground shadow-xl flex items-center justify-center hover:scale-105 transition-transform"
         aria-label="Chat"
       >
@@ -218,6 +376,15 @@ export default function ChatBot() {
                   : "Bengali & English Support"}
               </p>
             </div>
+            {speechSupported && (
+              <button
+                onClick={toggleVoice}
+                title={voiceOn ? "ভয়েস উত্তর বন্ধ করুন" : "ভয়েস উত্তর চালু করুন"}
+                className="p-1.5 rounded hover:bg-white/10 opacity-80 hover:opacity-100"
+              >
+                {voiceOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
+              </button>
+            )}
             {messages.length > 0 && (
               <div className="flex items-center gap-1">
                 <button
@@ -356,6 +523,13 @@ export default function ChatBot() {
             )}
           </div>
 
+          {/* Voice hint (mic errors) */}
+          {voiceHint && (
+            <div className="border-t border-border px-3 py-1.5 text-xs text-destructive bg-destructive/10">
+              {voiceHint}
+            </div>
+          )}
+
           {/* Input */}
           <form
             onSubmit={(e) => {
@@ -364,10 +538,25 @@ export default function ChatBot() {
             }}
             className="border-t border-border p-2 flex gap-2"
           >
+            {recognitionSupported && (
+              <button
+                type="button"
+                onClick={listening ? stopListening : startListening}
+                disabled={isLoading}
+                title={listening ? "শোনা বন্ধ করুন" : "বলুন — ভয়েসে বার্তা পাঠান"}
+                className={`p-2 rounded-lg disabled:opacity-50 transition-all ${
+                  listening
+                    ? "bg-[#ff5722] text-white animate-pulse"
+                    : "bg-muted text-foreground hover:bg-accent"
+                }`}
+              >
+                {listening ? <MicOff size={18} /> : <Mic size={18} />}
+              </button>
+            )}
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={resellerMode ? "আপনার অর্ডার/কমিশন সম্পর্কে জিজ্ঞাসা করুন..." : "Type a message... / বার্তা লিখুন..."}
+              placeholder={listening ? "🎤 শুনছি... বলুন" : resellerMode ? "আপনার অর্ডার/কমিশন সম্পর্কে জিজ্ঞাসা করুন..." : "Type a message... / বার্তা লিখুন..."}
               className="flex-1 px-3 py-2 text-sm rounded-lg border border-input bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               disabled={isLoading}
             />
