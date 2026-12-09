@@ -298,13 +298,35 @@ async function buildFallbackReply(
     : "I can help with finding products, prices, delivery (Dhaka ৳100, outside ৳150), payment (COD/bKash/Nagad), returns and order tracking. Tell me what you need — e.g. 'show me hoodies' or 'delivery charge?'";
 }
 
+/** Make a written reply safe to read aloud: drop markdown, links, emojis. */
+function stripForSpeech(text: string): string {
+  return text
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/\/product\/\S+/g, "")
+    .replace(/[*_#`>~|•]/g, "")
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 500);
+}
+
+// Appended to the system prompt only when the client is in voice mode:
+// the reply is spoken aloud by TTS, so it must read like speech, not text.
+const VOICE_STYLE_INSTRUCTION = `
+
+--- VOICE MODE ---
+The user is talking to you by voice and your reply will be read aloud by text-to-speech. Reply in natural, conversational spoken language (Bengali if the user speaks Bengali, English if English). Keep it to at most 1-3 short sentences. Do NOT use markdown formatting, bold, headings, lists, bullet points, emojis, or raw URLs. When you mention a product, say its name and price in words, for example "দাম ৫৫০ টাকা". Mention at most 2-3 products. You may still append product links in the standard markdown format [product name](/product/slug) at the very end — the app turns them into tappable cards and does not read them aloud. Sound like a friendly shop assistant speaking, not a written document.
+--- END VOICE MODE ---`;
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    const { messages, context } = await req.json();
+    const { messages, context, voice } = await req.json();
+    const voiceMode = voice === true;
     const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
 
@@ -338,7 +360,8 @@ serve(async (req) => {
       }
     }
 
-    const systemMsg = SYSTEM_PROMPT + productContext + resellerContext;
+    const systemMsg = SYSTEM_PROMPT + productContext + resellerContext +
+      (voiceMode ? VOICE_STYLE_INSTRUCTION : "");
 
     // Provider: owner's own Gemini key first (free tier), legacy Lovable
     // gateway second. With neither — or on any provider failure — answer
@@ -358,7 +381,8 @@ serve(async (req) => {
       : null;
 
     if (!provider) {
-      return sseTextReply(await buildFallbackReply(messages, foundProducts, resellerContext));
+      const fallback = await buildFallbackReply(messages, foundProducts, resellerContext);
+      return sseTextReply(voiceMode ? stripForSpeech(fallback) : fallback);
     }
 
     const response = await fetch(provider.url, {
@@ -380,7 +404,8 @@ serve(async (req) => {
     if (!response.ok) {
       const t = await response.text();
       console.error("AI provider error:", response.status, t);
-      return sseTextReply(await buildFallbackReply(messages, foundProducts, resellerContext));
+      const fallback = await buildFallbackReply(messages, foundProducts, resellerContext);
+      return sseTextReply(voiceMode ? stripForSpeech(fallback) : fallback);
     }
 
     return new Response(response.body, {

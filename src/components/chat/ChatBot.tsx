@@ -100,6 +100,10 @@ function cleanTextForSpeech(text: string): string {
 }
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/chat`;
+const TTS_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/tts`;
+
+/** Session cache of neural-TTS audio, keyed by the exact cleaned sentence. */
+const ttsAudioCache = new Map<string, Blob>();
 
 const DEFAULT_PROMPTS = [
   { label: "🔍 Search Products", msg: "Show me available products" },
@@ -136,6 +140,10 @@ export default function ChatBot() {
   const [voiceHint, setVoiceHint] = useState<string | null>(null);
   const recognitionRef = useRef<any>(null);
   const prevLoadingRef = useRef(false);
+  // Neural speech engine: current <audio> element + a generation counter
+  // that invalidates pending fetches/playback whenever speech is cancelled.
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const speechGenRef = useRef(0);
   // Voice-mode state (Part A/B). Flow data lives in refs because the
   // speech-recognition callbacks must always see the latest values.
   const [voiceMode, setVoiceMode] = useState(false);
@@ -197,6 +205,8 @@ export default function ChatBot() {
       body: JSON.stringify({
         messages: allMessages,
         context: resellerMode ? "reseller" : undefined,
+        // Voice mode asks the chat function for short, spoken-style replies.
+        voice: vmActiveRef.current ? true : undefined,
       }),
     });
 
@@ -250,7 +260,7 @@ export default function ChatBot() {
 
   const send = async (text: string) => {
     if (!text.trim() || isLoading) return;
-    if (speechSupported) window.speechSynthesis.cancel();
+    stopAllSpeech();
     const userMsg: Msg = { role: "user", content: text.trim() };
     const updated = [...messages, userMsg];
     setMessages(updated);
@@ -269,11 +279,28 @@ export default function ChatBot() {
 
   const clearChat = () => setMessages([]);
 
-  // ---- Voice output (TTS) ----
-  const speak = (text: string) => {
-    if (!speechSupported) return;
-    const clean = cleanTextForSpeech(text);
-    if (!clean) return;
+  // ---- Voice output: neural TTS (Gemini) first, device voice as fallback ----
+  /** Cancel ALL speech: pending TTS fetches, playing audio, device voice. */
+  const stopAllSpeech = () => {
+    speechGenRef.current++;
+    if (speechSupported) window.speechSynthesis.cancel();
+    if (audioRef.current) {
+      try {
+        audioRef.current.pause();
+      } catch {
+        /* ignore */
+      }
+      audioRef.current = null;
+    }
+  };
+
+  /** The phone's built-in voice — used only when neural TTS is unavailable. */
+  const speakWithDeviceVoice = (clean: string, onDone?: () => void) => {
+    if (!speechSupported) {
+      onDone?.();
+      return;
+    }
+    const gen = speechGenRef.current;
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(clean);
     const bnVoice = window.speechSynthesis
@@ -281,7 +308,113 @@ export default function ChatBot() {
       .find((v) => v.lang?.toLowerCase().startsWith("bn"));
     if (bnVoice) utter.voice = bnVoice;
     utter.rate = 1.0;
+    let fired = false;
+    const done = () => {
+      if (fired) return;
+      fired = true;
+      if (speechGenRef.current === gen) onDone?.();
+    };
+    utter.onend = done;
+    utter.onerror = done;
     window.speechSynthesis.speak(utter);
+    // Safety net: some browsers never fire onend for cancelled/long utterances.
+    setTimeout(done, Math.min(45000, Math.max(3000, 2000 + clean.length * 140)));
+  };
+
+  /** Fetch one sentence of neural audio (session-cached). Null on any failure. */
+  const fetchTtsAudio = async (sentence: string): Promise<Blob | null> => {
+    const cached = ttsAudioCache.get(sentence);
+    if (cached) return cached;
+    try {
+      const token = session?.access_token || import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 8000);
+      const resp = await fetch(TTS_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+          apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+        },
+        body: JSON.stringify({ text: sentence }),
+        signal: ctrl.signal,
+      });
+      clearTimeout(timer);
+      if (!resp.ok) return null;
+      if (!(resp.headers.get("content-type") || "").includes("audio")) return null;
+      const blob = await resp.blob();
+      if (blob.size < 100) return null;
+      ttsAudioCache.set(sentence, blob);
+      return blob;
+    } catch {
+      return null;
+    }
+  };
+
+  /**
+   * Speak text with the realistic neural voice: the reply is split into
+   * sentences, audio is fetched sentence-by-sentence and played in order,
+   * starting as soon as the first sentence lands. Any neural failure hands
+   * the remaining text to the device voice — speech never just goes silent.
+   */
+  const speakNeural = (text: string, onDone?: () => void) => {
+    // Lines that are only a markdown product link are cards, not speech.
+    const noLinkLines = text.replace(/^\s*\[[^\]]*\]\([^)]*\)\s*$/gm, "");
+    const clean = cleanTextForSpeech(noLinkLines);
+    if (!clean) {
+      onDone?.();
+      return;
+    }
+    const gen = speechGenRef.current;
+    const sentences = (clean.match(/[^।.!?]+[।.!?]+["'""'']*\s*/g) || [clean])
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const chunks = sentences.length > 0 ? sentences : [clean];
+    const playFrom = async (idx: number): Promise<void> => {
+      if (speechGenRef.current !== gen) return;
+      if (idx >= chunks.length) {
+        onDone?.();
+        return;
+      }
+      // Warm the cache for the next sentence while this one plays.
+      if (idx + 1 < chunks.length) void fetchTtsAudio(chunks[idx + 1]);
+      const blob = await fetchTtsAudio(chunks[idx]);
+      if (speechGenRef.current !== gen) return;
+      if (!blob) {
+        speakWithDeviceVoice(chunks.slice(idx).join(" "), onDone);
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audioRef.current = audio;
+      const cleanup = () => {
+        URL.revokeObjectURL(url);
+        if (audioRef.current === audio) audioRef.current = null;
+      };
+      audio.onended = () => {
+        cleanup();
+        void playFrom(idx + 1);
+      };
+      audio.onerror = () => {
+        cleanup();
+        if (speechGenRef.current === gen) {
+          speakWithDeviceVoice(chunks.slice(idx).join(" "), onDone);
+        }
+      };
+      audio.play().catch(() => {
+        // Autoplay blocked — fall back to the device voice for the rest.
+        cleanup();
+        if (speechGenRef.current === gen) {
+          speakWithDeviceVoice(chunks.slice(idx).join(" "), onDone);
+        }
+      });
+    };
+    void playFrom(0);
+  };
+
+  const speak = (text: string) => {
+    stopAllSpeech();
+    speakNeural(text);
   };
 
   const toggleVoice = () => {
@@ -292,7 +425,7 @@ export default function ChatBot() {
       } catch {
         /* ignore */
       }
-      if (!next && speechSupported) window.speechSynthesis.cancel();
+      if (!next) stopAllSpeech();
       return next;
     });
   };
@@ -385,7 +518,7 @@ export default function ChatBot() {
         /* ignore */
       }
       vmActiveRef.current = false;
-      if (speechSupported) window.speechSynthesis.cancel();
+      stopAllSpeech();
     };
   }, []);
 
@@ -408,10 +541,6 @@ export default function ChatBot() {
   /** Speak inside voice mode (TTS forced on); `next` runs when speech ends. */
   const vmSpeak = (text: string, next?: () => void) => {
     setVmPrompt(text);
-    if (!speechSupported) {
-      next?.();
-      return;
-    }
     const clean = cleanTextForSpeech(text);
     if (!clean) {
       next?.();
@@ -420,24 +549,16 @@ export default function ChatBot() {
     vmStopRecognition(); // never listen while speaking — the mic would hear the speaker
     const token = ++vmSpeakTokenRef.current;
     setPhase("speaking");
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(clean);
-    const bnVoice = window.speechSynthesis
-      .getVoices()
-      .find((v) => v.lang?.toLowerCase().startsWith("bn"));
-    if (bnVoice) utter.voice = bnVoice;
-    utter.rate = 1.0;
+    stopAllSpeech();
     let fired = false;
     const done = () => {
       if (fired || vmSpeakTokenRef.current !== token) return;
       fired = true;
       if (vmActiveRef.current) next?.();
     };
-    utter.onend = done;
-    utter.onerror = done;
-    window.speechSynthesis.speak(utter);
-    // Safety net: some browsers never fire onend for cancelled/long utterances.
-    setTimeout(done, Math.min(30000, Math.max(2500, 1500 + clean.length * 130)));
+    speakNeural(text, done);
+    // Safety net: if the speech chain never reports back, keep the loop moving.
+    setTimeout(done, Math.min(45000, Math.max(3000, 2000 + clean.length * 140)));
   };
 
   /** One listening turn; the final transcript goes to handleVmFinalRef. */
@@ -466,7 +587,7 @@ export default function ChatBot() {
         setVmHeard(finalText.trim());
         // Invalidate any pending speak→listen chain; the answer handler drives next.
         vmSpeakTokenRef.current++;
-        if (speechSupported) window.speechSynthesis.cancel();
+        stopAllSpeech();
         vmRecRef.current = null;
         handleVmFinalRef.current(finalText.trim());
       }
@@ -517,17 +638,8 @@ export default function ChatBot() {
     setPhase("idle");
     setVoiceMode(false);
     setVmHint(null);
-    if (speechSupported) {
-      window.speechSynthesis.cancel();
-      if (sayBye) {
-        const utter = new SpeechSynthesisUtterance("ঠিক আছে, ধন্যবাদ!");
-        const bnVoice = window.speechSynthesis
-          .getVoices()
-          .find((v) => v.lang?.toLowerCase().startsWith("bn"));
-        if (bnVoice) utter.voice = bnVoice;
-        window.speechSynthesis.speak(utter);
-      }
-    }
+    stopAllSpeech();
+    if (sayBye) speakNeural("ঠিক আছে, ধন্যবাদ!");
   };
 
   const enterVoiceMode = () => {
@@ -548,7 +660,7 @@ export default function ChatBot() {
     if (!text || !vmActiveRef.current) return;
     vmStopRecognition();
     vmSpeakTokenRef.current++;
-    if (speechSupported) window.speechSynthesis.cancel();
+    stopAllSpeech();
     setVmHeard(text);
     setVmTyped("");
     vmErrorsRef.current = 0;
@@ -1061,7 +1173,7 @@ export default function ChatBot() {
     if (open) {
       stopListening();
       if (voiceMode) exitVoiceMode(false);
-      if (speechSupported) window.speechSynthesis.cancel();
+      stopAllSpeech();
     }
     setOpen(!open);
   };
@@ -1380,7 +1492,7 @@ export default function ChatBot() {
                   <button
                     onClick={() => {
                       vmStopRecognition();
-                      if (speechSupported) window.speechSynthesis.cancel();
+                      stopAllSpeech();
                       void startOrderFlow("");
                     }}
                     className="flex-1 py-2.5 rounded-lg bg-[#ff5722] text-white font-bold text-sm flex items-center justify-center gap-1.5"
