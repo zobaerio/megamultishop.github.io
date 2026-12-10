@@ -71,7 +71,7 @@ export default function Header() {
   };
 
   const searchBox = (id: string, mobile = false) => (
-    <form onSubmit={handleSearch} className={mobile ? "flex w-full" : "hidden min-w-0 flex-1 md:flex"}>
+    <form onSubmit={handleSearch} className={mobile ? "flex w-full" : "hidden min-w-0 flex-1 lg:flex"}>
       <div
         className={`flex w-full items-center rounded-full border bg-muted/60 transition-all focus-within:border-primary focus-within:bg-card focus-within:shadow-hover ${
           mobile ? "border-primary/30" : "border-border"
@@ -108,8 +108,8 @@ export default function Header() {
   return (
     <header className="sticky top-0 z-40">
       {/* Utility strip */}
-      <div className="hidden bg-gradient-dark text-white md:block">
-        <div className="container flex items-center justify-between py-1.5 text-xs">
+      <div className="hidden bg-gradient-dark text-white lg:block">
+        <div className="container flex items-center justify-between gap-4 whitespace-nowrap py-1.5 text-xs">
           <p className="flex items-center gap-1.5 font-medium text-white/85">
             <Phone className="h-3.5 w-3.5 text-amber-400" />
             হটলাইন: +880 1317 832 848
@@ -180,7 +180,7 @@ export default function Header() {
 
           {searchBox("header-search")}
 
-          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2 md:ml-0">
+          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2 lg:ml-0">
             <AppDownloadButton className="hidden items-center gap-1.5 rounded-full bg-gradient-primary px-3 py-2 text-xs font-bold text-white shadow-hover transition-opacity hover:opacity-90 xl:flex" />
             {user && (
               <>
@@ -223,7 +223,7 @@ export default function Header() {
         </div>
 
         {/* Mobile search */}
-        <div className="px-4 pb-3 md:hidden">{searchBox("header-search-mobile", true)}</div>
+        <div className="px-4 pb-3 lg:hidden">{searchBox("header-search-mobile", true)}</div>
       </div>
 
       {/* Category nav */}

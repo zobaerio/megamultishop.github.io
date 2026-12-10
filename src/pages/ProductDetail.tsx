@@ -16,9 +16,8 @@ import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import BackButton from "@/components/ui/BackButton";
 import SEO from "@/components/seo/SEO";
-import { SITE_URL, breadcrumbJsonLd, findCategoryTrail } from "@/lib/seo";
+import { SITE_URL, breadcrumbJsonLd, categoryDisplayName, findCategoryTrail } from "@/lib/seo";
 
 import { ExternalLink } from "lucide-react";
 
@@ -201,7 +200,7 @@ export default function ProductDetail() {
   ]);
 
   return (
-    <div className="container overflow-x-clip py-6 pb-28 lg:pb-10">
+    <div className="container overflow-x-clip pt-3 pb-28 sm:pt-4 lg:pt-6 lg:pb-10">
       <SEO
         title={product.name}
         description={seoDesc}
@@ -210,15 +209,26 @@ export default function ProductDetail() {
         type="product"
         jsonLd={[productJsonLd, productBreadcrumb]}
       />
-      <BackButton />
-      <div className="mb-4 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs text-muted-foreground sm:gap-2 sm:text-sm">
-        <Link to="/" className="flex shrink-0 items-center hover:text-primary"><ChevronLeft className="inline h-4 w-4" /> Home</Link>
-        <span className="shrink-0">/</span>
-        <Link to={`/products?category=${product.category}`} className="min-w-0 truncate capitalize hover:text-primary">
-          {product.category.replace(/-/g, " ")}
-        </Link>
-        <span className="shrink-0">/</span>
-        <span className="min-w-0 truncate text-foreground">{product.name}</span>
+      {/* Compact back + breadcrumb on one line */}
+      <div className="mb-3 flex items-center gap-1.5 text-[13px] text-muted-foreground">
+        <button
+          type="button"
+          onClick={() => (window.history.length > 1 ? navigate(-1) : navigate("/"))}
+          className="-ml-1 flex shrink-0 items-center gap-0.5 rounded-full py-1 pl-1 pr-2 font-semibold text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ChevronLeft className="h-4 w-4" />
+          Back
+        </button>
+        <span aria-hidden className="text-border">|</span>
+        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5">
+          <Link to="/" className="shrink-0 hover:text-primary">Home</Link>
+          <span aria-hidden>/</span>
+          <Link to={`/products?category=${product.category}`} className="min-w-0 truncate hover:text-primary">
+            {categoryDisplayName(product.category) || product.category.replace(/-/g, " ")}
+          </Link>
+          <span aria-hidden>/</span>
+          <span className="min-w-0 truncate font-semibold text-foreground">{product.name}</span>
+        </nav>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2 md:gap-8 [&>*]:min-w-0">

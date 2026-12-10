@@ -43,7 +43,7 @@ export default function MyAccount() {
       <BackButton />
       <h1 className="text-2xl font-display font-bold text-foreground mb-6">My Account</h1>
 
-      <div className="flex gap-2 mb-6 border-b border-border">
+      <div className="-mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-border px-4 sm:mx-0 sm:gap-2 sm:px-0">
         {[
           { id: "profile" as const, label: "Profile", icon: User },
           { id: "orders" as const, label: "Order History", icon: Package },
@@ -54,7 +54,7 @@ export default function MyAccount() {
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
+            className={`flex shrink-0 items-center gap-2 whitespace-nowrap px-3 py-3 text-sm font-medium border-b-2 transition-colors sm:px-4 ${
               activeTab === tab.id
                 ? "border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"

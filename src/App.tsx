@@ -123,7 +123,7 @@ const App = () => (
                   <Suspense fallback={<PageLoader fullScreen />}>
                     <>
                       <Header />
-                      <main className="min-h-[60vh] pb-20 lg:pb-0">
+                      <main className="min-h-[60vh]">
                         <Routes>
                           <Route path="/" element={<Index />} />
                           <Route path="/products" element={<Products />} />

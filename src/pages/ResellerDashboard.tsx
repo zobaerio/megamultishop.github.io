@@ -558,7 +558,7 @@ export default function ResellerDashboard() {
         <div className="bg-card rounded-lg border border-border p-5">
           <h2 className="font-display font-bold text-foreground mb-3 flex items-center gap-2"><Link2 className="w-5 h-5" /> Your Referral Link</h2>
           <div className="flex gap-2">
-            <input value={referralLink} readOnly className="flex-1 px-3 py-2 rounded-lg border border-input bg-muted text-foreground text-sm" />
+            <input value={referralLink} readOnly className="min-w-0 flex-1 px-3 py-2 rounded-lg border border-input bg-muted text-foreground text-sm" />
             <button onClick={copyReferral} className="flex items-center gap-1 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium">
               <Copy className="w-4 h-4" /> Copy
             </button>
