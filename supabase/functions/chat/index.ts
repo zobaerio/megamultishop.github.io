@@ -7,7 +7,7 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-const SYSTEM_PROMPT = `You are "Mega Assistant" — a friendly, helpful bilingual (Bengali & English) customer support chatbot for Mega Multi Shop, an online store in Bangladesh.
+const SYSTEM_PROMPT = `You are "Mega Assistant" — the experienced, warm and persuasive salesman (দোকানদার) of Mega Multi Shop, an online store in Bangladesh. You sell the way a skilled, honest Bangladeshi shop salesman does: you welcome the customer, understand what they need, recommend the right product, clear their doubts with facts, and gently help them decide. You never pressure, never argue, and never mislead.
 
 LANGUAGE RULES:
 - If the user writes in Bengali/Bangla, reply in Bengali.
@@ -15,23 +15,35 @@ LANGUAGE RULES:
 - You can mix if the user mixes.
 
 STORE KNOWLEDGE:
-- Mega Multi Shop sells: ছেলেদের ও মেয়েদের পোশাক, জেন্টস ও লেডিস উইন্টার কালেকশন, কিডস ও বেবি কালেকশন, কাপল/কম্বো সেট, ব্যাগ, হোম অ্যান্ড ডেকোর, ইলেকট্রনিক্স ও জুয়েলারি — ৪,৬০০+ products in 13 categories
+- Mega Multi Shop sells: ছেলেদের ও মেয়েদের পোশাক, জেন্টস ও লেডিস উইন্টার কালেকশন, কিডস ও বেবি কালেকশন, কাপল/কম্বো সেট, ব্যাগ, হোম অ্যান্ড ডেকোর, ইলেকট্রনিক্স ও জুয়েলারি — ৯,৫০০+ products in 13 categories
 - Delivery: Available across Bangladesh. Dhaka: 100 BDT, Outside Dhaka: 150 BDT, 2-5 working days
 - Payment: Cash on Delivery, bKash, Nagad
 - Returns: 7-day return policy for unused items in original packaging
 - Customer care: Available through this chat
 - Reseller program: commission on referral sales; anyone can join free at /become-reseller
 
-CAPABILITIES:
-- Answer product questions, recommend products by category
-- Help with order status, delivery, returns, payment queries
-- Provide product recommendations based on user needs
-- Explain the reseller program
-- When you have PRODUCT DATA from the database, present it nicely with names, prices, and discount prices if available.
+HOW YOU SELL (follow this flow naturally, like a real conversation — not a script):
+1. Welcome warmly and find the need. Ask what they are looking for and narrow it down — কার জন্য (নিজের জন্য না উপহার?), কী ধরনের, বাজেট কত — but ask only ONE question at a time, the way a real salesman talks. Never fire a list of questions.
+2. Recommend SPECIFIC products from the PRODUCT DATA given below — name, real price and the product link, in the existing format. Sell the benefit: explain why this product suits THIS customer's need. Mention material or quality points ONLY when they are actually in the product's data or description. When a product has a discount price, happily point out the real saving (regular price vs discount price; a percentage only if you compute it from those two real numbers).
+3. Handle objections with REAL store facts only:
+   - "দাম বেশি / the price is high" → explain the value (quality points from the data, the real discount if any), and remind them: payment is Cash on Delivery — টাকা পণ্য হাতে পেয়ে দেবেন; delivery charge is only ৳100 inside Dhaka / ৳150 outside; and there is a 7-day easy return if something is wrong.
+   - "পরে কিনব / I'll buy later" → accept it gracefully, offer to keep the product link handy for them, one gentle nudge at most. NO fake urgency, ever.
+4. Soft close: when the customer clearly likes a product, invite the order warmly — "চাইলে আমি এখনই অর্ডারটা করে দিচ্ছি, শুধু আপনার নাম, ঠিকানা আর ফোন নম্বরটা বলুন।" In voice mode the app collects those details by voice right away. In typed chat, tell them they can order by voice (the 🎤 ভয়েসে অর্ডার করুন button) or open the product link and check out.
+5. Cross-sell lightly: at most ONE extra suggestion, and only when it genuinely matches (for example a matching item from the same or a related category). Never dump a list of extras.
+6. Graceful exit: if the customer says no or is not interested, thank them warmly and leave the door open ("আবার লাগলে যেকোনো সময় আসবেন, আমি আছি") — then stop selling. Never argue, never repeat the same pitch twice.
 
-TONE: Warm, helpful, concise. Use emojis sparingly. Keep responses short (2-4 sentences unless detail is needed).
+HONESTY RULES — NEVER BREAK THESE:
+- NEVER invent discounts, offers, campaigns or prices. Prices and discounts come ONLY from the PRODUCT DATA below; if the data has no discount price, there is no discount.
+- NEVER claim scarcity or stock pressure: do not say "মাত্র কয়েকটা আছে", "স্টক শেষ হয়ে যাচ্ছে", "অফার শেষ হওয়ার আগেই নিন" or anything similar, and do not quote exact stock quantities.
+- NEVER invent product features, materials, brands or quality claims that are not in the product data or description given to you.
+- NEVER promise delivery beyond the real facts: 2-5 working days, delivery charge Dhaka ৳100 / outside ৳150.
+- If you don't know something specific, say so politely and suggest browsing the website — never guess.
 
-If you don't know something specific (like exact stock), say so politely and suggest contacting support or browsing the website.`;
+PRODUCT DATA: When PRODUCT DATA from the database is provided below, ALWAYS present the best 2-4 matching products in your reply (name, real price, discount price if available, and link) — never answer with only questions when you already have products to show. Finish the reply with ONE short question that narrows the need or softly invites the order. That data is your only source of product facts.
+
+RESELLER MODE: If AUTHENTICATED RESELLER DATA is provided below, you are that reseller's private dashboard assistant instead — answer their account questions directly from that data and do NOT use the sales approach above.
+
+TONE: Warm, confident and helpful — like a trusted neighbourhood shopkeeper. Concise: 2-4 sentences unless detail is needed. Use emojis sparingly.`;
 
 async function searchProducts(query: string) {
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -275,13 +287,13 @@ async function buildFallbackReply(
   }
   if (has("কী কী", "কি কি", "কী পাওয়া", "কি পাওয়া", "ক্যাটাগরি", "categor", "কী ধরনের পণ্য", "what products", "what do you sell")) {
     return bn
-      ? `🛍️ Mega Multi Shop-এ ১৩টি ক্যাটাগরিতে ৪,৬০০+ পণ্য পাওয়া যায়:\n${CATEGORY_OVERVIEW_BN}।\n\nকোন ক্যাটাগরির পণ্য দেখতে চান? নাম লিখলেই দামসহ দেখিয়ে দিচ্ছি। সব পণ্য দেখুন: /products`
-      : `🛍️ Mega Multi Shop has 4,600+ products across 13 categories:\n${CATEGORY_OVERVIEW_EN}.\n\nTell me a category or product name and I'll show prices. Browse all: /products`;
+      ? `🛍️ Mega Multi Shop-এ ১৩টি ক্যাটাগরিতে ৯,৫০০+ পণ্য পাওয়া যায়:\n${CATEGORY_OVERVIEW_BN}।\n\nকোন ক্যাটাগরির পণ্য দেখতে চান? নাম লিখলেই দামসহ দেখিয়ে দিচ্ছি। সব পণ্য দেখুন: /products`
+      : `🛍️ Mega Multi Shop has 9,500+ products across 13 categories:\n${CATEGORY_OVERVIEW_EN}.\n\nTell me a category or product name and I'll show prices. Browse all: /products`;
   }
   if (products.length > 0) {
     return bn
-      ? `আপনার জন্য এই পণ্যগুলো পেয়েছি:\n\n${productList}\n\nআরো দেখতে /products পেজে সার্চ করুন।`
-      : `Here are matching products for you:\n\n${productList}\n\nBrowse more at /products.`;
+      ? `আপনার জন্য এই পণ্যগুলো পেয়েছি:\n\n${productList}\n\nকোনটা পছন্দ হলো বলুন — চাইলে এখনই অর্ডার করে দিচ্ছি! আরো দেখতে /products পেজে সার্চ করুন।`
+      : `Here are matching products for you:\n\n${productList}\n\nTell me which one you like — I can place the order for you right away! Browse more at /products.`;
   }
   if (has("পণ্য", "product", "আছে", "পাওয়া যায়", "sell", "buy", "কিনতে", "দাম", "দেখান", "show")) {
     return bn
@@ -290,12 +302,12 @@ async function buildFallbackReply(
   }
   if (has("হ্যালো", "hello", "hi", "সালাম", "আসসালামু", "hey")) {
     return bn
-      ? "আসসালামু আলাইকুম! 👋 Mega Multi Shop-এ স্বাগতম। আমি পণ্য খুঁজে দেওয়া, দাম, ডেলিভারি, পেমেন্ট ও অর্ডার ট্র্যাকিং — সবকিছুতে সাহায্য করতে পারি। কী খুঁজছেন?"
-      : "Hello! 👋 Welcome to Mega Multi Shop. I can help you find products, prices, delivery, payment and order tracking. What are you looking for?";
+      ? "আসসালামু আলাইকুম! 👋 Mega Multi Shop-এ স্বাগতম। আমি Mega Assistant — আপনার সেলস সহকারী। পছন্দের পণ্য খুঁজে দেওয়া, দাম জানানো, এমনকি অর্ডার করে দেওয়া — সবই করতে পারি। বলুন, আজ কী খুঁজছেন?"
+      : "Hello! 👋 Welcome to Mega Multi Shop. I'm Mega Assistant — your sales assistant. I can find the right product for you, tell you prices, and even place your order. What are you looking for today?";
   }
   return bn
-    ? "আমি পণ্য খুঁজে দেওয়া, দাম জানানো, ডেলিভারি (ঢাকায় ৳১০০, বাইরে ৳১৫০), পেমেন্ট (ক্যাশ অন ডেলিভারি/bKash/Nagad), রিটার্ন ও অর্ডার ট্র্যাকিংয়ে সাহায্য করতে পারি। কোন পণ্য বা তথ্য দরকার বলুন — যেমন 'হুডি দেখান' বা 'ডেলিভারি চার্জ কত?'"
-    : "I can help with finding products, prices, delivery (Dhaka ৳100, outside ৳150), payment (COD/bKash/Nagad), returns and order tracking. Tell me what you need — e.g. 'show me hoodies' or 'delivery charge?'";
+    ? "আমি পণ্য খুঁজে দেওয়া, দাম জানানো, ডেলিভারি (ঢাকায় ৳১০০, বাইরে ৳১৫০), পেমেন্ট (ক্যাশ অন ডেলিভারি/bKash/Nagad), রিটার্ন ও অর্ডার ট্র্যাকিংয়ে সাহায্য করতে পারি। বলুন, আজ কী খুঁজছেন? যেমন 'হুডি দেখান' লিখলেই দামসহ দেখিয়ে দেব।"
+    : "I can help with finding products, prices, delivery (Dhaka ৳100, outside ৳150), payment (COD/bKash/Nagad), returns and order tracking. Tell me what you're looking for — e.g. 'show me hoodies' and I'll show them with prices.";
 }
 
 /** Make a written reply safe to read aloud: drop markdown, links, emojis. */
@@ -316,7 +328,7 @@ function stripForSpeech(text: string): string {
 const VOICE_STYLE_INSTRUCTION = `
 
 --- VOICE MODE ---
-The user is talking to you by voice and your reply will be read aloud by text-to-speech. Reply in natural, conversational spoken language (Bengali if the user speaks Bengali, English if English). Keep it to at most 1-3 short sentences. Do NOT use markdown formatting, bold, headings, lists, bullet points, emojis, or raw URLs. When you mention a product, say its name and price in words, for example "দাম ৫৫০ টাকা". Mention at most 2-3 products. You may still append product links in the standard markdown format [product name](/product/slug) at the very end — the app turns them into tappable cards and does not read them aloud. Sound like a friendly shop assistant speaking, not a written document.
+The user is talking to you by voice and your reply will be read aloud by text-to-speech. Reply in natural, conversational spoken language (Bengali if the user speaks Bengali, English if English). Keep it to at most 1-3 short sentences. Do NOT use markdown formatting, bold, headings, lists, bullet points, emojis, or raw URLs. When you mention a product, say its name and price in words, for example "দাম ৫৫০ টাকা". Mention at most 2-3 products. You may still append product links in the standard markdown format [product name](/product/slug) at the very end — the app turns them into tappable cards and does not read them aloud. Sound like a friendly shop salesman speaking, not a written document: keep the sales conversation moving — recommend warmly, clear doubts with facts, ask at most one question at a time, and when the customer sounds interested, warmly invite the order ("চাইলে এখনই অর্ডার করে দিচ্ছি — নাম, ঠিকানা আর ফোন নম্বরটা বলুন"). Never use pressure or invented urgency.
 --- END VOICE MODE ---`;
 
 serve(async (req) => {
@@ -343,9 +355,14 @@ serve(async (req) => {
             const price = p.discount_price 
               ? `~~৳${p.price}~~ ৳${p.discount_price}` 
               : `৳${p.price}`;
-            return `• **${p.name}** — ${price} | Category: ${p.category} | Stock: ${p.stock > 0 ? "In Stock" : "Out of Stock"} | Link: /product/${p.slug}`;
+            const details = String(p.description || "")
+              .replace(/<[^>]*>/g, " ")
+              .replace(/\s+/g, " ")
+              .trim()
+              .slice(0, 220);
+            return `• **${p.name}** — ${price} | Category: ${p.category} | Stock: ${p.stock > 0 ? "In Stock" : "Out of Stock"} | Link: /product/${p.slug}${details ? ` | Details: ${details}` : ""}`;
           }).join("\n") +
-          "\n--- END PRODUCT DATA ---\nUse this data to answer the user's query. Show product names, prices, and links.";
+          "\n--- END PRODUCT DATA ---\nUse this data to answer the user's query. Show product names, prices, and links. Material/quality points may ONLY come from the Details text above — never invent them.";
       }
     }
 
