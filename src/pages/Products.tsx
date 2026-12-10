@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams, Link } from "react-router-dom";
+import { useSearchParams, Link, useNavigate } from "react-router-dom";
 import { List, type RowComponentProps } from "react-window";
-import { Search, X, PackageSearch, ArrowUpDown, SlidersHorizontal } from "lucide-react";
+import { Search, X, PackageSearch, ArrowUpDown, SlidersHorizontal, ChevronLeft } from "lucide-react";
 import ProductCard from "@/components/product/ProductCard";
 import { categories } from "@/data/categories";
 import { useAllProducts } from "@/hooks/useProducts";
@@ -73,6 +73,7 @@ function ProductRow({ index, style, items, columns, cellWidth, isWishlisted, onT
 }
 
 export default function Products() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const search = searchParams.get("search") || "";
   const category = searchParams.get("category") || "";
@@ -336,12 +337,21 @@ export default function Products() {
   const rowHeight = cellWidth > 0 ? Math.round(cellWidth + 150) + GAP : 360;
   const rowCount = Math.ceil(visibleProducts.length / columns);
 
+  // Category trail (Home > Group > Subcategory) from the real category tree —
+  // Bengali names everywhere, never the raw slug.
+  const categoryTrail = category ? findCategoryTrail(category) : [];
+  // Subcategory view (owner flow: homepage → category → subcategory → products):
+  // the customer already chose category + subcategory to get here, so this view
+  // drops the hero box / chips row / list-search and opens straight on products.
+  const isSubcategoryView = categoryTrail.length === 2 && !search && !tag;
+  const parentGroup = isSubcategoryView ? categoryTrail[0] : undefined;
+
   const title = tag
     ? `Tag: #${tag}`
     : search
     ? `Search: "${search}"`
     : category
-    ? categories.find((c) => c.slug === category)?.name || category
+    ? categoryDisplayName(category) || category
     : "All Products";
 
   // When a top-level category is open, show its sub-categories as boxes first
@@ -379,7 +389,7 @@ export default function Products() {
   const seoDesc = search
     ? `Search results for "${search}" at Mega Multi Shop. Browse ${filteredProducts.length} matching products with Cash on Delivery across Bangladesh.`
     : category
-    ? `Shop ${categories.find((c) => c.slug === category)?.name || category} online at best prices in Bangladesh. ${filteredProducts.length} products with fast delivery and Cash on Delivery.`
+    ? `Shop ${categoryDisplayName(category) || category} online at best prices in Bangladesh. ${filteredProducts.length} products with fast delivery and Cash on Delivery.`
     : "Shop thousands of products at best prices in Bangladesh. Electronics, Fashion, Beauty & more with fast delivery and Cash on Delivery.";
   const seoPath = search
     ? `/products?search=${encodeURIComponent(search)}`
@@ -389,7 +399,6 @@ export default function Products() {
 
   // Step 14: BreadcrumbList schema for category listings
   // (Home > Group > Subcategory), from the real category tree.
-  const categoryTrail = category ? findCategoryTrail(category) : [];
   const listingJsonLd =
     !search && categoryTrail.length
       ? breadcrumbJsonLd([
@@ -501,7 +510,7 @@ export default function Products() {
   );
 
   return (
-    <div className="container py-6">
+    <div className={isSubcategoryView ? "container py-3 sm:py-4" : "container py-6"}>
       <SEO
         title={seoTitle}
         description={seoDesc}
@@ -509,25 +518,90 @@ export default function Products() {
         noindex={!!search}
         jsonLd={listingJsonLd}
       />
-      <BackButton />
-      <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
-        <Link to="/" className="hover:text-primary">Home</Link>
-        <span>/</span>
-        <span className="text-foreground">{title}</span>
-      </div>
+      {isSubcategoryView ? (
+        <>
+          {/* Compact back + breadcrumb on one line */}
+          <div className="mb-1.5 flex items-center gap-1.5 text-[13px] text-muted-foreground">
+            <button
+              type="button"
+              onClick={() =>
+                window.history.length > 1
+                  ? navigate(-1)
+                  : navigate(parentGroup ? `/products?category=${parentGroup.slug}` : "/")
+              }
+              className="-ml-1 flex shrink-0 items-center gap-0.5 rounded-full py-1 pl-1 pr-2 font-semibold text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Back
+            </button>
+            <span aria-hidden className="text-border">|</span>
+            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5">
+              <Link to="/" className="shrink-0 hover:text-primary">Home</Link>
+              <span aria-hidden>/</span>
+              {parentGroup && (
+                <>
+                  <Link
+                    to={`/products?category=${parentGroup.slug}`}
+                    className="truncate hover:text-primary"
+                  >
+                    {parentGroup.name}
+                  </Link>
+                  <span aria-hidden>/</span>
+                </>
+              )}
+              <span className="truncate font-semibold text-foreground">{title}</span>
+            </nav>
+          </div>
+          {/* One compact title line — name + live count, no hero box */}
+          <h1 className="mb-2.5 font-display text-lg font-extrabold leading-tight text-foreground sm:text-xl">
+            {title}
+            <span className="ml-2 align-middle text-[13px] font-semibold text-primary sm:text-sm">
+              {loading
+                ? "প্রোডাক্ট লোড হচ্ছে..."
+                : `— ${filteredProducts.length.toLocaleString("bn-BD")}টি প্রোডাক্ট`}
+            </span>
+          </h1>
+        </>
+      ) : (
+        <>
+          <BackButton />
+          <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
+            <Link to="/" className="hover:text-primary">Home</Link>
+            {categoryTrail.length > 0 && !search ? (
+              categoryTrail.map((c, i) => (
+                <span key={c.slug} className="flex items-center gap-2">
+                  <span>/</span>
+                  {i === categoryTrail.length - 1 ? (
+                    <span className="text-foreground">{c.name}</span>
+                  ) : (
+                    <Link to={`/products?category=${c.slug}`} className="hover:text-primary">
+                      {c.name}
+                    </Link>
+                  )}
+                </span>
+              ))
+            ) : (
+              <>
+                <span>/</span>
+                <span className="text-foreground">{title}</span>
+              </>
+            )}
+          </div>
 
-      {/* Page header */}
-      <div className="relative mb-5 overflow-hidden rounded-3xl bg-gradient-hero px-5 py-6 text-white shadow-elevated sm:px-7">
-        <div className="absolute inset-0 bg-dots opacity-40" aria-hidden />
-        <div className="relative">
-          <h1 className="font-display text-xl font-extrabold sm:text-2xl">{title}</h1>
-          <p className="mt-1 text-xs text-white/85 sm:text-sm">
-            {loading
-              ? "প্রোডাক্ট লোড হচ্ছে..."
-              : `${filteredProducts.length.toLocaleString("en-IN")}টি প্রোডাক্ট • সেরা দামে, ক্যাশ অন ডেলিভারি`}
-          </p>
-        </div>
-      </div>
+          {/* Page header */}
+          <div className="relative mb-5 overflow-hidden rounded-3xl bg-gradient-hero px-5 py-6 text-white shadow-elevated sm:px-7">
+            <div className="absolute inset-0 bg-dots opacity-40" aria-hidden />
+            <div className="relative">
+              <h1 className="font-display text-xl font-extrabold sm:text-2xl">{title}</h1>
+              <p className="mt-1 text-xs text-white/85 sm:text-sm">
+                {loading
+                  ? "প্রোডাক্ট লোড হচ্ছে..."
+                  : `${filteredProducts.length.toLocaleString("en-IN")}টি প্রোডাক্ট • সেরা দামে, ক্যাশ অন ডেলিভারি`}
+              </p>
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Step 10: active tag filter chip (from ProductDetail tag links) */}
       {tag && (
@@ -609,7 +683,10 @@ export default function Products() {
         </section>
       )}
 
-      {/* Mobile: compact category chips instead of a tall sidebar */}
+      {/* Mobile: compact category chips instead of a tall sidebar.
+          Hidden in the subcategory view — the customer already picked the
+          category + subcategory to get here (owner's flow). */}
+      {!isSubcategoryView && (
       <div className="lg:hidden -mx-4 px-4 mb-4">
         <div className="flex gap-2 overflow-x-auto pb-1">
           <Link
@@ -638,6 +715,7 @@ export default function Products() {
           ))}
         </div>
       </div>
+      )}
 
       <div className="flex flex-col lg:flex-row gap-6">
         <aside className="hidden lg:block lg:w-56 flex-shrink-0">
@@ -712,72 +790,117 @@ export default function Products() {
         </aside>
 
         <div className="flex-1 min-w-0">
-          {/* Mobile filters toggle */}
-          <div className="lg:hidden mb-3">
-            <button
-              type="button"
-              onClick={() => setMobileFiltersOpen((o) => !o)}
-              className="flex w-full items-center justify-center gap-2 rounded-full border-2 border-primary/25 bg-card px-3 py-2 text-sm font-semibold text-foreground"
-            >
-              <SlidersHorizontal className="h-4 w-4 text-primary" />
-              Filters
-              {activeFilterCount > 0 && (
-                <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">
-                  {activeFilterCount}
-                </span>
+          {isSubcategoryView ? (
+            /* Slim one-row toolbar: Filters (mobile) + Sort — products start
+               right below. Desktop keeps the filter sidebar, so no duplicate
+               Filters button there. */
+            <div className="mb-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMobileFiltersOpen((o) => !o)}
+                  className="flex h-10 items-center gap-1.5 rounded-full border-2 border-primary/25 bg-card px-3.5 text-sm font-semibold text-foreground lg:hidden"
+                >
+                  <SlidersHorizontal className="h-4 w-4 text-primary" />
+                  Filters
+                  {activeFilterCount > 0 && (
+                    <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                  <span className="text-xs text-muted-foreground">{mobileFiltersOpen ? "▲" : "▼"}</span>
+                </button>
+                <label className="ml-auto flex items-center gap-1.5 text-xs font-semibold text-muted-foreground sm:text-sm">
+                  <ArrowUpDown className="h-4 w-4 shrink-0 text-primary" />
+                  <span className="hidden sm:inline">Sort by</span>
+                  <select
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value as SortKey)}
+                    aria-label="Sort products"
+                    className="h-10 max-w-[168px] rounded-full border-2 border-primary/25 bg-card px-3 text-xs font-semibold text-foreground focus:border-primary focus:outline-none sm:max-w-none sm:text-sm"
+                  >
+                    {sortOptions.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {mobileFiltersOpen && (
+                <div className="mt-2 rounded-2xl border border-border bg-card p-4 shadow-card lg:hidden">{filterPanel}</div>
               )}
-              <span className="text-muted-foreground">{mobileFiltersOpen ? "▲" : "▼"}</span>
-            </button>
-            {mobileFiltersOpen && (
-              <div className="mt-2 rounded-2xl border border-border bg-card p-4 shadow-card">{filterPanel}</div>
-            )}
-          </div>
+            </div>
+          ) : (
+            <>
+              {/* Mobile filters toggle */}
+              <div className="lg:hidden mb-3">
+                <button
+                  type="button"
+                  onClick={() => setMobileFiltersOpen((o) => !o)}
+                  className="flex w-full items-center justify-center gap-2 rounded-full border-2 border-primary/25 bg-card px-3 py-2 text-sm font-semibold text-foreground"
+                >
+                  <SlidersHorizontal className="h-4 w-4 text-primary" />
+                  Filters
+                  {activeFilterCount > 0 && (
+                    <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                  <span className="text-muted-foreground">{mobileFiltersOpen ? "▲" : "▼"}</span>
+                </button>
+                {mobileFiltersOpen && (
+                  <div className="mt-2 rounded-2xl border border-border bg-card p-4 shadow-card">{filterPanel}</div>
+                )}
+              </div>
 
-          <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <span className="text-xs text-muted-foreground sm:text-sm">
-              {loading ? "Loading..." : isTyping ? "Searching..." : `${filteredProducts.length} products found`}
-            </span>
-            <label className="flex items-center gap-2 text-xs font-semibold text-muted-foreground sm:text-sm">
-              <ArrowUpDown className="h-4 w-4 text-primary" />
-              Sort by
-              <select
-                value={sort}
-                onChange={(e) => setSort(e.target.value as SortKey)}
-                className="rounded-full border-2 border-primary/25 bg-card px-3 py-2 text-xs font-semibold text-foreground focus:border-primary focus:outline-none sm:text-sm"
-              >
-                {sortOptions.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+              <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <span className="text-xs text-muted-foreground sm:text-sm">
+                  {loading ? "Loading..." : isTyping ? "Searching..." : `${filteredProducts.length} products found`}
+                </span>
+                <label className="flex items-center gap-2 text-xs font-semibold text-muted-foreground sm:text-sm">
+                  <ArrowUpDown className="h-4 w-4 text-primary" />
+                  Sort by
+                  <select
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value as SortKey)}
+                    className="rounded-full border-2 border-primary/25 bg-card px-3 py-2 text-xs font-semibold text-foreground focus:border-primary focus:outline-none sm:text-sm"
+                  >
+                    {sortOptions.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
 
-          {/* In-page search (especially handy on mobile) */}
-          <div className="relative mb-4">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
-            <input
-              type="search"
-              inputMode="search"
-              enterKeyHint="search"
-              autoComplete="off"
-              placeholder="Search products in this list..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              className="w-full pl-9 pr-9 py-2.5 text-sm rounded-lg border-2 border-primary/20 bg-background text-foreground focus:outline-none focus:border-primary transition-colors"
-            />
-            {searchInput && (
-              <button
-                type="button"
-                onClick={() => setSearchInput("")}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded hover:bg-muted text-muted-foreground"
-                aria-label="Clear search"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
+              {/* In-page search (especially handy on mobile) */}
+              <div className="relative mb-4">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+                <input
+                  type="search"
+                  inputMode="search"
+                  enterKeyHint="search"
+                  autoComplete="off"
+                  placeholder="Search products in this list..."
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  className="w-full pl-9 pr-9 py-2.5 text-sm rounded-lg border-2 border-primary/20 bg-background text-foreground focus:outline-none focus:border-primary transition-colors"
+                />
+                {searchInput && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchInput("")}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded hover:bg-muted text-muted-foreground"
+                    aria-label="Clear search"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </>
+          )}
 
           {loading || (isTyping && filteredProducts.length === 0) ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
