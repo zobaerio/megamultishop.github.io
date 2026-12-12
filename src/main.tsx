@@ -19,3 +19,14 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </HelmetProvider>
 );
+
+// Fade out the instant splash (index.html) once React has painted.
+requestAnimationFrame(() => {
+  requestAnimationFrame(() => {
+    const splash = document.getElementById("app-splash");
+    if (!splash) return;
+    splash.style.opacity = "0";
+    splash.style.pointerEvents = "none";
+    window.setTimeout(() => splash.remove(), 400);
+  });
+});
