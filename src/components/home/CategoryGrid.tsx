@@ -1,42 +1,28 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, LayoutGrid } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { categories } from "@/data/categories";
 import { useAllProducts } from "@/hooks/useProducts";
 import { PRODUCT_COUNT_FLOOR } from "@/lib/siteStats";
 
-const TILE_STYLES = [
-  "from-orange-500 to-rose-500",
-  "from-amber-500 to-orange-600",
-  "from-rose-500 to-pink-600",
-  "from-red-500 to-orange-500",
-  "from-orange-400 to-amber-600",
-  "from-pink-500 to-rose-500",
-  "from-orange-600 to-red-500",
-  "from-amber-400 to-orange-500",
-  "from-rose-400 to-orange-500",
-  "from-orange-500 to-amber-500",
-  "from-red-400 to-rose-600",
-  "from-orange-400 to-red-500",
-  "from-amber-500 to-rose-500",
-];
-
+/**
+ * Homepage category strip (2026-12-12 redesign): circular real-photo
+ * tiles with Bengali labels — light and scannable, replacing the heavy
+ * photo-tile grid on the homepage only. Category → subcategory tile
+ * pages are unchanged. Counts are live from the catalogue.
+ */
 export default function CategoryGrid() {
-  // Live counts from the real catalogue (falls back to the static counts
-  // until products load) — never show a number the shop doesn't have.
   const { products } = useAllProducts();
   const liveReady = products.length > 0;
+  const [failedImgs, setFailedImgs] = useState<ReadonlySet<string>>(new Set());
+
   const countFor = (slug: string, subs?: { slug: string }[]) => {
     if (!liveReady) return undefined;
     const slugs = new Set([slug, ...(subs || []).map((s) => s.slug)]);
     return products.reduce((n, p) => (slugs.has(p.category) ? n + 1 : n), 0);
   };
-  const totalLive = liveReady ? products.length : undefined;
-  // Real product photos per category slug (up to 3 candidates each) — used
-  // to make each card a photo-led tile. Derived only from products already
-  // loaded above. If a candidate photo fails to load, the next one is tried
-  // (see failedImgs) so a dead image never leaves a broken tile.
-  const [failedImgs, setFailedImgs] = useState<ReadonlySet<string>>(new Set());
+  const totalLive = liveReady ? products.length : PRODUCT_COUNT_FLOOR;
+
   const imagesBySlug = useMemo(() => {
     const m = new Map<string, string[]>();
     for (const p of products) {
@@ -50,6 +36,7 @@ export default function CategoryGrid() {
     }
     return m;
   }, [products]);
+
   const imageFor = (slug: string, subs?: { slug: string }[]) => {
     for (const s of [slug, ...(subs || []).map((x) => x.slug)]) {
       for (const img of imagesBySlug.get(s) || []) {
@@ -58,131 +45,71 @@ export default function CategoryGrid() {
     }
     return undefined;
   };
-  // Fallback while loading: the shared conservative floor from siteStats
-  // (never the 9,625 ShopBase catalogue size — the shop doesn't hold those).
-  const totalStatic = PRODUCT_COUNT_FLOOR;
 
   return (
-    <section className="container py-8 sm:py-10">
-      <div className="mb-5 flex items-end justify-between gap-3">
+    <section className="container py-10 sm:py-14 lg:py-16">
+      <div className="mb-7 flex items-end justify-between gap-3 sm:mb-9">
         <div>
-          <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-primary">
-            <LayoutGrid className="h-3.5 w-3.5" />
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">
             Shop by Category
           </p>
-          <h2 className="font-display text-xl font-extrabold text-foreground sm:text-2xl">
+          <h2 className="mt-1.5 font-display text-[22px] font-extrabold tracking-tight text-foreground sm:text-3xl">
             আপনার পছন্দের ক্যাটাগরি
           </h2>
-          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            ১৩টি ক্যাটাগরি • ১০৭টি সাব-ক্যাটাগরি • {(totalLive ?? totalStatic).toLocaleString("bn-BD")}টি প্রোডাক্ট
+          <p className="mt-1.5 text-[13px] text-muted-foreground sm:text-sm">
+            ১৩টি ক্যাটাগরি • ১০৭টি সাব-ক্যাটাগরি • {totalLive.toLocaleString("bn-BD")}টি প্রোডাক্ট
           </p>
         </div>
         <Link
           to="/products"
-          className="hidden shrink-0 items-center gap-1 rounded-full border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground shadow-card transition-all hover:border-primary hover:text-primary sm:inline-flex"
+          className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-primary transition-colors hover:text-primary/80"
         >
-          সব দেখুন
-          <ArrowRight className="h-4 w-4" />
+          সব দেখুন <ArrowRight className="h-4 w-4" />
         </Link>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {categories.map((cat, i) => {
+      {/* Mobile: one swipeable row. Desktop: wrapped grid. */}
+      <div className="-mx-4 flex gap-5 overflow-x-auto px-4 pb-2 scrollbar-hide sm:mx-0 sm:grid sm:grid-cols-5 sm:gap-x-4 sm:gap-y-8 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-7">
+        {categories.map((cat) => {
           const img = imageFor(cat.slug, cat.subcategories);
-          const countText = (
-            <>
-              {(countFor(cat.slug, cat.subcategories) ?? cat.productCount).toLocaleString("bn-BD")}টি প্রোডাক্ট
-              {cat.subcategories?.length ? ` • ${cat.subcategories.length.toLocaleString("bn-BD")}টি সাব-ক্যাটাগরি` : ""}
-            </>
-          );
+          const count = countFor(cat.slug, cat.subcategories) ?? cat.productCount;
           return (
             <Link
               key={cat.id}
               to={`/products?category=${cat.slug}`}
-              className="group relative overflow-hidden rounded-2xl border border-border bg-card shadow-card transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-hover"
+              className="group flex w-[5.25rem] shrink-0 flex-col items-center text-center sm:w-auto"
             >
-              {img ? (
-                <>
-                  {/* Photo-led tile: real product photo with readable overlay */}
-                  <div className="relative h-36 overflow-hidden sm:h-32">
-                    <img
-                      src={img}
-                      alt={cat.name}
-                      loading="lazy"
-                      onError={() =>
-                        setFailedImgs((prev) => {
-                          const next = new Set(prev);
-                          next.add(img);
-                          return next;
-                        })
-                      }
-                      className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
-                    <div
-                      className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent"
-                      aria-hidden
-                    />
-                    <span className="absolute left-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-base shadow backdrop-blur">
-                      {cat.icon}
-                    </span>
-                    <h3 className="absolute bottom-2.5 left-3 right-3 font-display text-[15px] font-bold leading-snug text-white drop-shadow sm:text-base">
-                      {cat.name}
-                    </h3>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 p-3 sm:p-4">
-                    <p className="text-[13px] leading-snug text-muted-foreground">{countText}</p>
-                    <span className="hidden shrink-0 items-center gap-1 text-xs font-bold text-primary opacity-0 transition-all duration-300 group-hover:translate-x-0.5 group-hover:opacity-100 sm:inline-flex">
-                      শপ করুন <ArrowRight className="h-3.5 w-3.5" />
-                    </span>
-                  </div>
-                </>
-              ) : (
-                /* No product photo yet (e.g. empty group) — gradient tile fallback */
-                <div className="relative p-4 sm:p-5">
-                  <div
-                    className={`absolute -right-6 -top-6 h-20 w-20 rounded-full bg-gradient-to-br ${TILE_STYLES[i % TILE_STYLES.length]} opacity-10 transition-opacity group-hover:opacity-20`}
-                    aria-hidden
+              <span className="relative block h-[4.5rem] w-[4.5rem] overflow-hidden rounded-full bg-orange-50 ring-1 ring-orange-100 transition-all duration-300 group-hover:ring-2 group-hover:ring-primary/50 sm:h-24 sm:w-24 lg:h-28 lg:w-28">
+                {img ? (
+                  <img
+                    src={img}
+                    alt={cat.name}
+                    loading="lazy"
+                    onError={() =>
+                      setFailedImgs((prev) => {
+                        const next = new Set(prev);
+                        next.add(img);
+                        return next;
+                      })
+                    }
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
                   />
-                  <span
-                    className={`mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br ${TILE_STYLES[i % TILE_STYLES.length]} text-2xl text-white shadow-hover transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6 sm:h-14 sm:w-14 sm:text-3xl`}
-                  >
+                ) : (
+                  <span className="flex h-full w-full items-center justify-center text-3xl sm:text-4xl">
                     {cat.icon}
                   </span>
-                  <h3 className="font-display text-[15px] font-bold leading-snug text-foreground transition-colors group-hover:text-primary sm:text-base">
-                    {cat.name}
-                  </h3>
-                  <p className="mt-1 text-[13px] leading-snug text-muted-foreground">{countText}</p>
-                  <span className="mt-3 hidden items-center gap-1 text-xs font-bold text-primary opacity-0 transition-opacity group-hover:opacity-100 sm:inline-flex">
-                    শপ করুন <ArrowRight className="h-3.5 w-3.5" />
-                  </span>
-                </div>
-              )}
+                )}
+              </span>
+              <span className="mt-2.5 text-[13px] font-semibold leading-snug text-foreground transition-colors group-hover:text-primary sm:text-sm">
+                {cat.name}
+              </span>
+              <span className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
+                {count > 0 ? `${count.toLocaleString("bn-BD")}টি প্রোডাক্ট` : "শীঘ্রই আসছে"}
+              </span>
             </Link>
           );
         })}
-
-        {/* "View all" tile fills the 14th slot on large screens */}
-        <Link
-          to="/products"
-          className="group relative hidden flex-col items-center justify-center overflow-hidden rounded-2xl bg-gradient-primary p-5 text-center text-white shadow-hover transition-all duration-300 hover:-translate-y-1 lg:flex"
-        >
-          <span className="mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 text-2xl backdrop-blur transition-transform group-hover:scale-110">
-            🛍️
-          </span>
-          <span className="font-display text-base font-bold">সব প্রোডাক্ট দেখুন</span>
-          <span className="mt-1 text-xs text-white/85">{(totalLive ?? totalStatic).toLocaleString("bn-BD")}টি প্রোডাক্ট এক জায়গায়</span>
-          <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-primary">
-            View All <ArrowRight className="h-3.5 w-3.5" />
-          </span>
-        </Link>
       </div>
-
-      <Link
-        to="/products"
-        className="mt-4 flex items-center justify-center gap-1 rounded-xl bg-gradient-primary px-4 py-3 text-sm font-bold text-white shadow-hover sm:hidden"
-      >
-        সব প্রোডাক্ট দেখুন <ArrowRight className="h-4 w-4" />
-      </Link>
     </section>
   );
 }

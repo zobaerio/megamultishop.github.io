@@ -14,8 +14,8 @@ export default {
     },
     extend: {
       fontFamily: {
-        display: ["Poppins", "sans-serif"],
-        body: ["Inter", "sans-serif"],
+        display: ["Poppins", "Noto Sans Bengali", "sans-serif"],
+        body: ["Inter", "Noto Sans Bengali", "sans-serif"],
       },
       colors: {
         border: "hsl(var(--border))",

@@ -1,162 +1,133 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Search, Truck, ShieldCheck, BadgePercent, ArrowRight, Sparkles, Package } from "lucide-react";
-import heroBanner from "@/assets/hero-banner.jpg";
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
 import { categories } from "@/data/categories";
+import { useAllProducts } from "@/hooks/useProducts";
 import { PRODUCT_COUNT_LABEL } from "@/lib/siteStats";
 
-const HERO_CHIPS = categories.slice(0, 8);
+/**
+ * Premium airy hero (2026-12-12 redesign): one message, one pill CTA,
+ * real catalogue photography in arch/rounded shapes on a soft warm
+ * gradient. No search box / chips / badges / marquee — the header owns
+ * search, the trust strip below owns reassurance.
+ */
+
+// Category groups whose real product photos style the hero composition.
+const HERO_PHOTO_GROUPS = ["womens-clothing", "gents-winter", "bag-collection"];
 
 export default function HeroBanner() {
-  const [q, setQ] = useState("");
-  const navigate = useNavigate();
+  const { products } = useAllProducts();
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    const query = q.trim();
-    if (query) navigate(`/products?search=${encodeURIComponent(query)}`);
-  };
+  // First in-stock real photo per chosen group (with dead-image fallback).
+  const photos = useMemo(() => {
+    const picked: string[] = [];
+    for (const slug of HERO_PHOTO_GROUPS) {
+      const group = categories.find((c) => c.slug === slug);
+      const slugs = new Set([slug, ...(group?.subcategories || []).map((s) => s.slug)]);
+      const candidates = products
+        .filter((p) => p.stock > 0 && slugs.has(p.category) && p.images?.[0])
+        .map((p) => p.images[0]);
+      const img = candidates.find((c) => !failed.has(c) && !picked.includes(c));
+      if (img) picked.push(img);
+    }
+    return picked;
+  }, [products, failed]);
+
+  const markFailed = (img: string) =>
+    setFailed((prev) => {
+      const next = new Set(prev);
+      next.add(img);
+      return next;
+    });
 
   return (
-    <section className="relative overflow-hidden bg-gradient-hero">
-      {/* Decorative layers */}
-      <div className="absolute inset-0 bg-dots opacity-40" aria-hidden />
-      <div className="absolute -top-24 -right-24 h-96 w-96 rounded-full bg-accent/30 blur-3xl" aria-hidden />
-      <div className="absolute -bottom-32 -left-16 h-80 w-80 rounded-full bg-secondary/40 blur-3xl" aria-hidden />
+    <section className="relative overflow-hidden bg-[linear-gradient(135deg,#fff7ed_0%,#ffedd5_45%,#ffe4e6_100%)]">
+      {/* soft ambient blobs, kept pale */}
+      <div className="absolute -top-32 right-[-6rem] h-80 w-80 rounded-full bg-orange-200/40 blur-3xl" aria-hidden />
+      <div className="absolute -bottom-40 left-[-4rem] h-72 w-72 rounded-full bg-rose-200/40 blur-3xl" aria-hidden />
 
-      <div className="relative container py-6 sm:py-14 lg:py-16">
-        <div className="grid items-center gap-6 lg:grid-cols-2 lg:gap-8">
+      <div className="relative container py-8 sm:py-12 lg:py-20">
+        <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-14">
           {/* Copy */}
-          <div className="animate-fade-in-up">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/30 backdrop-blur">
-              <Sparkles className="h-3.5 w-3.5" />
+          <div className="animate-fade-in-up text-center lg:text-left">
+            <p className="text-[11px] font-bold uppercase tracking-normal text-primary sm:text-xs">
               বাংলাদেশের নিজস্ব মার্কেটপ্লেস
-            </span>
-            <h1 className="mt-3 text-[1.7rem] font-extrabold leading-[1.2] text-white sm:mt-4 sm:text-5xl sm:leading-[1.15] lg:text-[3.4rem]">
+            </p>
+            <h1 className="mt-4 font-display text-[2rem] font-extrabold leading-[1.18] tracking-tight text-foreground sm:text-4xl sm:leading-[1.12] lg:text-[3.4rem]">
               সবকিছু এক জায়গায়,
               <br />
-              <span className="text-amber-300">সেরা দামে।</span>
+              <span className="text-primary">সেরা দামে।</span>
             </h1>
-            <p className="mt-3 max-w-lg text-sm leading-relaxed text-white/85 sm:text-base">
-              {PRODUCT_COUNT_LABEL} প্রোডাক্ট — মেয়েদের ও ছেলেদের পোশাক, উইন্টার কালেকশন, ব্যাগ, হোম
-              ডেকোরসহ সবকিছু। ক্যাশ অন ডেলিভারি, সারাদেশে দ্রুত ডেলিভারি।
+            <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-muted-foreground sm:text-base lg:mx-0">
+              {PRODUCT_COUNT_LABEL} প্রোডাক্ট — পোশাক, উইন্টার কালেকশন, ব্যাগ, হোম ডেকোরসহ
+              সবকিছু, ক্যাশ অন ডেলিভারিতে সারা দেশে।
             </p>
-
-            {/* Hero search */}
-            <form onSubmit={handleSearch} className="mt-4 flex max-w-xl items-center rounded-2xl bg-white p-1.5 shadow-elevated sm:mt-6">
-              <Search className="ml-2 h-5 w-5 shrink-0 text-muted-foreground" />
-              <input
-                type="text"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="কী খুঁজছেন? যেমন: হুডি, শাড়ি, ব্যাগ..."
-                className="min-w-0 flex-1 bg-transparent px-2 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="shrink-0 rounded-xl bg-gradient-primary px-4 py-2.5 text-sm font-bold text-white shadow-hover transition-opacity hover:opacity-90 sm:px-5"
-              >
-                খুঁজুন
-              </button>
-            </form>
-
-            <div className="mt-4 flex flex-wrap items-center gap-3 sm:mt-5">
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 lg:justify-start">
               <Link
                 to="/products"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-5 py-3 text-sm font-bold text-primary shadow-elevated transition-transform hover:-translate-y-0.5"
+                className="inline-flex items-center gap-2 rounded-full bg-primary px-7 py-3.5 text-sm font-bold text-white shadow-[0_12px_28px_-8px_hsl(16_100%_52%/0.55)] transition-transform hover:-translate-y-0.5"
               >
                 এখনই শপ করুন
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 to="/become-reseller"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-black/20 px-5 py-3 text-sm font-bold text-white ring-1 ring-white/40 backdrop-blur transition-colors hover:bg-black/30"
+                className="text-sm font-semibold text-foreground/80 underline decoration-primary/40 decoration-2 underline-offset-4 transition-colors hover:text-primary"
               >
                 রিসেলার হোন — ফ্রি
               </Link>
             </div>
-
-            {/* Trust stats */}
-            <div className="mt-5 flex flex-wrap gap-x-6 gap-y-3 text-white sm:mt-7">
-              {[
-                { icon: Package, label: `${PRODUCT_COUNT_LABEL} প্রোডাক্ট` },
-                { icon: Truck, label: "সারাদেশে ডেলিভারি" },
-                { icon: ShieldCheck, label: "ক্যাশ অন ডেলিভারি" },
-              ].map((s) => (
-                <span key={s.label} className="flex items-center gap-1.5 text-xs font-semibold sm:text-sm">
-                  <s.icon className="h-4 w-4 text-amber-300" />
-                  {s.label}
-                </span>
-              ))}
-            </div>
           </div>
 
-          {/* Visual */}
-          <div className="relative mx-auto w-full max-w-md lg:max-w-none">
-            <div className="relative overflow-hidden rounded-[2rem] border-4 border-white/40 shadow-elevated">
-              <img
-                src={heroBanner}
-                alt="Mega Multi Shop — সেরা অফার"
-                className="h-52 w-full object-cover sm:h-80 lg:h-[26rem]"
-                loading="eager"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
-              <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-3">
-                <div className="text-white">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-amber-300">Mega Deals</p>
-                  <p className="font-display text-lg font-extrabold leading-tight sm:text-2xl">
-                    Up to 60% Off
-                  </p>
+          {/* Real catalogue photography composition */}
+          <div className="relative mx-auto w-full max-w-[26rem] lg:max-w-none" aria-hidden={photos.length === 0}>
+            <div className="flex items-end justify-center gap-4 sm:gap-5">
+              {/* main arch photo */}
+              <div className="relative h-52 w-[58%] overflow-hidden rounded-b-[1.75rem] rounded-t-[9rem] bg-orange-100 shadow-[0_24px_48px_-16px_hsl(20_20%_10%/0.25)] sm:h-[17rem] lg:h-[26rem]">
+                {photos[0] ? (
+                  <img
+                    src={photos[0]}
+                    alt="Mega Multi Shop কালেকশন"
+                    loading="eager"
+                    onError={() => markFailed(photos[0])}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center text-6xl">👗</div>
+                )}
+              </div>
+              {/* side column: two smaller rounded photos */}
+              <div className="flex w-[38%] flex-col gap-4 sm:gap-5">
+                <div className="relative h-28 overflow-hidden rounded-[1.75rem] bg-rose-100 shadow-[0_18px_36px_-14px_hsl(20_20%_10%/0.25)] sm:h-36 lg:h-52">
+                  {photos[1] ? (
+                    <img
+                      src={photos[1]}
+                      alt=""
+                      loading="eager"
+                      onError={() => markFailed(photos[1])}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center text-4xl">🧥</div>
+                  )}
                 </div>
-                <Link
-                  to="/products"
-                  className="shrink-0 rounded-full bg-white px-4 py-2 text-xs font-bold text-primary shadow-elevated transition-transform hover:scale-105"
-                >
-                  সব ডিল দেখুন →
-                </Link>
+                <div className="relative h-20 overflow-hidden rounded-[1.75rem] bg-amber-100 shadow-[0_18px_36px_-14px_hsl(20_20%_10%/0.25)] sm:h-28 lg:h-40">
+                  {photos[2] ? (
+                    <img
+                      src={photos[2]}
+                      alt=""
+                      loading="lazy"
+                      onError={() => markFailed(photos[2])}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center text-4xl">👜</div>
+                  )}
+                </div>
               </div>
             </div>
-
-            {/* Floating badges */}
-            <div className="absolute left-3 top-3 flex animate-float items-center gap-2 rounded-2xl bg-white px-3 py-2 shadow-elevated sm:-left-6 sm:top-6">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-primary text-white">
-                <BadgePercent className="h-4 w-4" />
-              </span>
-              <span className="text-xs font-bold leading-tight text-foreground">
-                প্রতিদিন নতুন অফার
-                <span className="block font-medium text-muted-foreground">সেরা দামে কিনুন</span>
-              </span>
-            </div>
-            <div className="absolute bottom-3 right-3 flex animate-float-slow items-center gap-2 rounded-2xl bg-white px-3 py-2 shadow-elevated sm:-bottom-4 sm:right-4">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500 text-white">
-                <Truck className="h-4 w-4" />
-              </span>
-              <span className="text-xs font-bold leading-tight text-foreground">
-                ২–৫ দিনে ডেলিভারি
-                <span className="block font-medium text-muted-foreground">ঢাকা ৳১০০ • বাইরে ৳১৫০</span>
-              </span>
-            </div>
           </div>
-        </div>
-
-        {/* Quick category chips */}
-        <div className="mt-6 flex gap-2 overflow-x-auto pb-1 scrollbar-hide sm:mt-10 lg:mt-12">
-          {HERO_CHIPS.map((cat) => (
-            <Link
-              key={cat.id}
-              to={`/products?category=${cat.slug}`}
-              className="flex shrink-0 items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-2 text-xs font-semibold text-white ring-1 ring-white/25 backdrop-blur transition-colors hover:bg-white hover:text-primary sm:text-sm"
-            >
-              <span>{cat.icon}</span>
-              {cat.name}
-            </Link>
-          ))}
-          <Link
-            to="/products"
-            className="flex shrink-0 items-center gap-1 rounded-full bg-white px-3.5 py-2 text-xs font-bold text-primary shadow-elevated transition-transform hover:scale-105 sm:text-sm"
-          >
-            সব ক্যাটাগরি →
-          </Link>
         </div>
       </div>
     </section>

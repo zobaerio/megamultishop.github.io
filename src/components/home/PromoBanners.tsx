@@ -1,0 +1,103 @@
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight, Store } from "lucide-react";
+import { categories } from "@/data/categories";
+import { useAllProducts } from "@/hooks/useProducts";
+
+/**
+ * Two soft promo banners (2026-12-12 redesign): winter collection
+ * (real category, real photo, discount claim computed from live data)
+ * and the reseller programme. Stacked on mobile, side by side on desktop.
+ */
+const WINTER_GROUPS = ["gents-winter", "ladies-winter", "kids-winter"];
+
+export default function PromoBanners() {
+  const { products } = useAllProducts();
+  const [imgFailed, setImgFailed] = useState(false);
+
+  const { winterPhoto, maxDiscount } = useMemo(() => {
+    const slugs = new Set<string>();
+    for (const slug of WINTER_GROUPS) {
+      slugs.add(slug);
+      const group = categories.find((c) => c.slug === slug);
+      for (const s of group?.subcategories || []) slugs.add(s.slug);
+    }
+    const winter = products.filter((p) => p.stock > 0 && slugs.has(p.category));
+    const photo = winter.find((p) => p.images?.[0])?.images[0];
+    let max = 0;
+    for (const p of winter) {
+      if (p.discountPrice && p.discountPrice < p.price) {
+        max = Math.max(max, Math.round(((p.price - p.discountPrice) / p.price) * 100));
+      }
+    }
+    return { winterPhoto: photo, maxDiscount: max };
+  }, [products]);
+
+  return (
+    <section className="container py-2 sm:py-4">
+      <div className="grid gap-4 sm:gap-5 lg:grid-cols-2">
+        {/* Winter collection */}
+        <Link
+          to="/products?category=gents-winter"
+          className="group relative flex min-h-[11rem] overflow-hidden rounded-[1.75rem] bg-[linear-gradient(120deg,#fff1e6,#ffe4e6)] sm:min-h-[13rem]"
+        >
+          <div className="relative z-10 flex max-w-[62%] flex-col justify-center p-6 sm:p-8">
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">
+              Winter Collection
+            </p>
+            <h3 className="mt-2 font-display text-xl font-extrabold tracking-tight text-foreground sm:text-2xl">
+              শীতের কালেকশন
+            </h3>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground sm:text-sm">
+              হুডি, জ্যাকেট ও সুয়েটার
+              {maxDiscount > 0 ? ` — সর্বোচ্চ ${maxDiscount.toLocaleString("bn-BD")}% ছাড়` : ""}
+            </p>
+            <span className="mt-4 inline-flex w-fit items-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-[13px] font-bold text-white transition-transform group-hover:-translate-y-0.5">
+              এখনই দেখুন <ArrowRight className="h-3.5 w-3.5" />
+            </span>
+          </div>
+          {winterPhoto && !imgFailed ? (
+            <img
+              src={winterPhoto}
+              alt="শীতের কালেকশন"
+              loading="lazy"
+              onError={() => setImgFailed(true)}
+              className="absolute inset-y-0 right-0 h-full w-[46%] object-cover [mask-image:linear-gradient(to_left,black_72%,transparent)]"
+            />
+          ) : (
+            <span className="absolute right-6 top-1/2 -translate-y-1/2 text-6xl" aria-hidden>
+              🧥
+            </span>
+          )}
+        </Link>
+
+        {/* Reseller programme */}
+        <Link
+          to="/become-reseller"
+          className="group relative flex min-h-[11rem] overflow-hidden rounded-[1.75rem] bg-[linear-gradient(120deg,#fffaf0,#ffedd5)] sm:min-h-[13rem]"
+        >
+          <div className="relative z-10 flex max-w-[78%] flex-col justify-center p-6 sm:p-8">
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">
+              Reseller Programme
+            </p>
+            <h3 className="mt-2 font-display text-xl font-extrabold tracking-tight text-foreground sm:text-2xl">
+              রিসেলার হোন, আয় করুন
+            </h3>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground sm:text-sm">
+              কোনো ইনভেস্টমেন্ট ছাড়াই ঘরে বসে ব্যবসা — ফ্রি রেজিস্ট্রেশন।
+            </p>
+            <span className="mt-4 inline-flex w-fit items-center gap-1.5 rounded-full bg-foreground px-5 py-2.5 text-[13px] font-bold text-white transition-transform group-hover:-translate-y-0.5">
+              ফ্রি যোগ দিন <ArrowRight className="h-3.5 w-3.5" />
+            </span>
+          </div>
+          <span
+            className="absolute -right-4 top-1/2 flex h-28 w-28 -translate-y-1/2 items-center justify-center rounded-full bg-white/60 text-primary sm:right-8"
+            aria-hidden
+          >
+            <Store className="h-12 w-12" strokeWidth={1.4} />
+          </span>
+        </Link>
+      </div>
+    </section>
+  );
+}

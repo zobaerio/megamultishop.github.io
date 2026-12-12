@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Mail, Send } from "lucide-react";
+import { Mail } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 
-/** Newsletter signup (roadmap step 3) — stores emails in newsletter_subscribers. */
+/** Newsletter band (2026-12-12 redesign) — same subscribe logic/table. */
 export default function NewsletterSignup() {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -31,41 +31,49 @@ export default function NewsletterSignup() {
   };
 
   return (
-    <section className="container py-8 sm:py-10">
-      <div className="relative overflow-hidden rounded-3xl border border-primary/20 bg-gradient-soft p-6 text-center shadow-card sm:p-10">
-        <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-primary text-white shadow-hover">
-          <Mail className="h-6 w-6" />
-        </span>
-        <h2 className="font-display text-lg font-extrabold text-foreground sm:text-2xl">
-          অফার আর নতুন প্রোডাক্টের খবর সবার আগে পান
-        </h2>
-        <p className="mx-auto mt-2 max-w-md text-xs text-muted-foreground sm:text-sm">
-          আপনার ইমেইল দিন — ফ্ল্যাশ সেল, ডিসকাউন্ট আর নতুন কালেকশনের খবর সরাসরি ইনবক্সে পৌঁছে যাবে। স্প্যাম পাঠাই না।
-        </p>
-        {done ? (
-          <p className="mx-auto mt-5 max-w-md rounded-full bg-success/15 px-4 py-2.5 text-sm font-bold text-success">
-            ✓ ধন্যবাদ! আপনি সাবস্ক্রাইব করেছেন।
-          </p>
-        ) : (
-          <form onSubmit={submit} className="mx-auto mt-5 flex max-w-md items-center gap-2 rounded-2xl bg-card p-1.5 shadow-card">
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="আপনার ইমেইল ঠিকানা"
-              className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-foreground focus:outline-none"
-              aria-label="Email address"
-            />
-            <button
-              type="submit"
-              disabled={busy}
-              className="flex shrink-0 items-center gap-1.5 rounded-xl bg-gradient-primary px-4 py-2.5 text-sm font-bold text-white shadow-hover transition-opacity hover:opacity-90 disabled:opacity-60"
-            >
-              <Send className="h-4 w-4" />
-              {busy ? "..." : "সাবস্ক্রাইব"}
-            </button>
-          </form>
-        )}
+    <section className="bg-[#fff6ec]">
+      <div className="container py-12 sm:py-16">
+        <div className="grid items-center gap-7 [&>*]:min-w-0 lg:grid-cols-2 lg:gap-12">
+          <div className="text-center lg:text-left">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white text-primary shadow-sm lg:mx-0">
+              <Mail className="h-5 w-5" strokeWidth={1.8} />
+            </span>
+            <h2 className="mt-4 font-display text-[22px] font-extrabold tracking-tight text-foreground sm:text-3xl">
+              অফার আর নতুন প্রোডাক্টের খবর সবার আগে পান
+            </h2>
+            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted-foreground lg:mx-0">
+              আপনার ইমেইল দিন — ডিসকাউন্ট আর নতুন কালেকশনের খবর সরাসরি ইনবক্সে পৌঁছে যাবে। স্প্যাম পাঠাই না।
+            </p>
+          </div>
+          <div>
+            {done ? (
+              <p className="rounded-full bg-emerald-50 px-5 py-3.5 text-center text-sm font-bold text-emerald-700 ring-1 ring-emerald-100">
+                ✓ ধন্যবাদ! আপনি সাবস্ক্রাইব করেছেন।
+              </p>
+            ) : (
+              <form
+                onSubmit={submit}
+                className="flex w-full max-w-full items-center gap-2 rounded-full bg-white p-1.5 shadow-[0_10px_30px_-12px_hsl(20_20%_10%/0.18)] ring-1 ring-orange-100"
+              >
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="আপনার ইমেইল ঠিকানা"
+                  className="w-full min-w-0 flex-1 bg-transparent px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+                  aria-label="Email address"
+                />
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="shrink-0 rounded-full bg-primary px-6 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
+                >
+                  {busy ? "..." : "সাবস্ক্রাইব"}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
       </div>
     </section>
   );
