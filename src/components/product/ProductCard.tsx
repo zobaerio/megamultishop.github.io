@@ -166,19 +166,21 @@ export default function ProductCard({ product, isWishlisted, onToggleWishlist }:
             🏪 {product.shopName}
           </Link>
         )}
-        <div className="mb-2 flex items-center gap-1">
-          <span className="flex items-center">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <Star
-                key={i}
-                className={`h-3 w-3 ${i < Math.round(product.rating) ? "fill-amber-400 text-amber-400" : "fill-muted text-muted"}`}
-              />
-            ))}
-          </span>
-          <span className="text-xs text-muted-foreground">
-            {product.rating} ({product.reviewCount})
-          </span>
-        </div>
+        {product.reviewCount > 0 && (
+          <div className="mb-2 flex items-center gap-1">
+            <span className="flex items-center">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Star
+                  key={i}
+                  className={`h-3 w-3 ${i < Math.round(product.rating) ? "fill-amber-400 text-amber-400" : "fill-muted text-muted"}`}
+                />
+              ))}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {product.rating} ({product.reviewCount})
+            </span>
+          </div>
+        )}
         <div className="mt-auto flex items-center justify-between gap-2">
           <div className="min-w-0">
             {product.discountPrice ? (
