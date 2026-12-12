@@ -17,7 +17,7 @@
  *
  * Bump SW_VERSION when this file changes so old caches are dropped.
  */
-const SW_VERSION = "mms-sw-v6";
+const SW_VERSION = "mms-sw-v7";
 const STATIC_CACHE = `${SW_VERSION}-static`;
 const PAGE_CACHE = `${SW_VERSION}-pages`;
 const IMAGE_CACHE = `${SW_VERSION}-images`;
@@ -70,6 +70,9 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
+
+  // Update-check marker: always live, never cached.
+  if (url.pathname === "/version.json") return;
 
   // Supabase API/auth/functions/storage: always live, never cached.
   if (

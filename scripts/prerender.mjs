@@ -313,6 +313,19 @@ function main() {
     console.log(`[prerender] ${route.path} -> ${out.replace(`${DIST}/`, "dist/")}`);
   }
   console.log(`[prerender] wrote ${ROUTES.length} shells`);
+
+  // Update check marker: the running app polls /version.json (SW bypasses
+  // it) and shows a refresh banner when the deployed main asset changes,
+  // so long-open tabs never sit on an old build.
+  const assetMatch = template.match(/\/assets\/(index-[A-Za-z0-9_-]+\.js)/);
+  if (assetMatch) {
+    writeFileSync(
+      join(DIST, "version.json"),
+      JSON.stringify({ asset: assetMatch[1] }),
+      "utf8"
+    );
+    console.log(`[prerender] version.json -> ${assetMatch[1]}`);
+  }
 }
 
 main();

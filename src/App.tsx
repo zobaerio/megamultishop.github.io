@@ -19,6 +19,7 @@ const Footer = lazy(() => import("@/components/layout/Footer"));
 const BottomNav = lazy(() => import("@/components/layout/BottomNav"));
 import SplashScreen from "@/components/layout/SplashScreen";
 import InstallPrompt from "@/components/layout/InstallPrompt";
+import UpdateBanner from "@/components/layout/UpdateBanner";
 import OfflineIndicator from "@/components/pwa/OfflineIndicator";
 const ChatBot = lazy(() => import("@/components/chat/ChatBot"));
 
@@ -85,6 +86,7 @@ const App = () => (
             <Sonner mobileOffset={{ bottom: 152, left: 12, right: 12 }} />
             <SplashScreen />
             <InstallPrompt />
+            <UpdateBanner />
             <OfflineIndicator />
             <Suspense fallback={null}><ChatBot /></Suspense>
             <Routes>
